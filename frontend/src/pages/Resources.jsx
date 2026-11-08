@@ -189,7 +189,7 @@ export default function Resources({ onNavigate }) {
           </h2>
         </div>
         <p style={{ margin: '0 0 16px', fontSize: '14px', lineHeight: '1.6', color: 'var(--text)' }}>
-          Most Indian universities and colleges provide free on-campus counselling sessions. These sessions are 
+          Most Indian universities and colleges provide free on-campus counselling sessions. These sessions are
           strictly confidential and will <strong>never</strong> appear on your academic transcript or grade card.
         </p>
 
@@ -269,3 +269,4 @@ export default function Resources({ onNavigate }) {
     </div>
   );
 }
+

@@ -309,3 +309,4 @@ export default function Onboarding({ onComplete, onNavigate }) {
     </div>
   );
 }
+

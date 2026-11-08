@@ -25,3 +25,4 @@ ALTER TABLE mood_logs DISABLE ROW LEVEL SECURITY;
 COMMENT ON TABLE mood_logs IS 'Daily mood grading (1-10) and emotional factors for college students';
 COMMENT ON COLUMN mood_logs.score IS 'Integer score from 1 (acute crisis) to 10 (thriving)';
 COMMENT ON COLUMN mood_logs.contributing_factors IS 'Array of 1-3 likely contributing factors inferred from conversation';
+

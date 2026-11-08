@@ -104,3 +104,4 @@ def get_mood_logs(
         )
         for l in logs
     ]
+

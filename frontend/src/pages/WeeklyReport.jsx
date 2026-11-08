@@ -223,7 +223,7 @@ export default function WeeklyReport({ onNavigate }) {
             </span>
           </div>
           <div style={{ fontSize: '13px', fontWeight: 600, lineHeight: '1.5' }}>
-            Because your weekly score is in the moderate recovery band (5.8/10), we recommend continuing your micro-routines 
+            Because your weekly score is in the moderate recovery band (5.8/10), we recommend continuing your micro-routines
             while considering a 20-minute informal check-in with your Campus Counsellor or calling Tele-MANAS (14416) if loneliness resurges.
           </div>
         </div>
@@ -278,3 +278,4 @@ function Brain({ size, color, strokeWidth }) {
     </svg>
   );
 }
+

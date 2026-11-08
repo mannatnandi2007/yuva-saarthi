@@ -52,3 +52,4 @@ All national crisis numbers have been verified according to the Ministry of Heal
   - Mood score: 3/10 (Persistent sadness & isolation)
   - Causes: Breakup grief, social withdrawal, loss of daily routine
   - Flow: Acknowledge & move-forward roadmap with campus counseling referral
+

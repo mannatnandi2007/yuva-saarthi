@@ -142,3 +142,4 @@ CREATE TABLE IF NOT EXISTS mood_logs (
 CREATE INDEX IF NOT EXISTS idx_mood_logs_user_created 
     ON mood_logs(user_id, created_at DESC);
 ```
+

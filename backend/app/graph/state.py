@@ -40,3 +40,4 @@ class YuvaSaarthiState(TypedDict, total=False):
     heading: Optional[str]                # Session heading
     degraded: bool                        # Offline fallback indicator
     llm_provider: str                     # gemini | groq | local_fallback
+
