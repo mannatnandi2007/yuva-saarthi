@@ -106,8 +106,8 @@ def trigger_bland_ai_call(
     if pathway_id:
         payload["pathway_id"] = pathway_id
 
-    # Live execution if valid Bland AI API key is present
-    if is_live_key:
+    # Live execution ONLY if valid Bland AI API key is present AND ENABLE_REAL_CALLS=true
+    if is_live_key and getattr(settings, "enable_real_calls", False):
         try:
             import httpx
             headers = {

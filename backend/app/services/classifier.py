@@ -245,7 +245,7 @@ def _call_llm_classifier(message: str, rolling_summary: Optional[str] = None) ->
                     "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1}
                 }
                 try:
-                    resp = httpx.post(url, json=payload, timeout=httpx.Timeout(5.0, connect=2.0))
+                    resp = httpx.post(url, json=payload, timeout=httpx.Timeout(2.5, connect=1.0))
                     if resp.status_code == 200:
                         candidates = resp.json().get("candidates", [])
                         if candidates and "content" in candidates[0]:
@@ -270,16 +270,22 @@ def _call_llm_classifier(message: str, rolling_summary: Optional[str] = None) ->
                         logger.warning("Classifier Gemini model %s quota reached (HTTP 429). Tripping cooldown...", model)
                         trip_gemini_cooldown(45.0)
                         break
+                    else:
+                        trip_gemini_cooldown(45.0)
+                        break
                 except Exception as model_err:
                     logger.warning("Classifier Gemini model %s failed: %s", model, model_err)
-                    continue
+                    trip_gemini_cooldown(60.0)
+                    break
 
         except Exception as ex:
             logger.warning("Primary LLM (Gemini) failed (%s).", ex)
+            trip_gemini_cooldown(60.0)
 
     # --- 2. Attempt Fallback: Groq Cloud ---
     groq_key = settings.groq_api_key or os.environ.get("GROQ_API_KEY")
-    if groq_key and not groq_key.startswith("your-") and not groq_key.startswith("placeholder"):
+    from app.config import is_groq_available, trip_groq_cooldown
+    if is_groq_available() and groq_key and not groq_key.startswith("your-") and not groq_key.startswith("placeholder"):
         try:
             endpoint = "https://api.groq.com/openai/v1/chat/completions"
             headers = {"Authorization": f"Bearer {groq_key}", "Content-Type": "application/json"}
@@ -292,7 +298,7 @@ def _call_llm_classifier(message: str, rolling_summary: Optional[str] = None) ->
                 "response_format": {"type": "json_object"},
                 "temperature": 0.1
             }
-            resp = httpx.post(endpoint, headers=headers, json=payload, timeout=5.0)
+            resp = httpx.post(endpoint, headers=headers, json=payload, timeout=httpx.Timeout(2.5, connect=1.0))
             if resp.status_code == 200:
                 content = resp.json()["choices"][0]["message"]["content"]
                 parsed = json.loads(content)
@@ -303,8 +309,10 @@ def _call_llm_classifier(message: str, rolling_summary: Optional[str] = None) ->
                 )
             else:
                 logger.warning("Groq Cloud fallback returned status %d: %s", resp.status_code, resp.text)
+                trip_groq_cooldown(45.0)
         except Exception as ex:
             logger.warning("Groq Cloud fallback failed: %s", ex)
+            trip_groq_cooldown(60.0)
 
     return None
 

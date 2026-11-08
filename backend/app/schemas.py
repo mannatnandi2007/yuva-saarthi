@@ -7,7 +7,7 @@
 
 from enum import Enum
 from pydantic import BaseModel, Field, ConfigDict
-from typing import Optional, List
+from typing import Optional, List, Dict, Any
 from datetime import datetime
 
 
@@ -127,8 +127,21 @@ class RiskClassificationResponse(BaseModel):
     rationale: str
 
 
+class ContributingFactor(BaseModel):
+    factor: str
+    confidence: float = Field(0.8, ge=0.0, le=1.0)
+    is_hypothesis: bool = True
+
+
+class ReferralInfo(BaseModel):
+    tier: str  # self_help | campus_counsellor | psychiatrist | escalation
+    recommendation: str
+    resource_name: Optional[str] = None
+    contact: Optional[str] = None
+
+
 class ChatResponse(BaseModel):
-    """Response for POST /chat"""
+    """Response for POST /chat, enriched with psychiatrist-recommended indicators."""
     reply: str
     risk_classification: RiskClassificationResponse
     action_taken: str  # matches action_taken_type DB enum
@@ -137,7 +150,68 @@ class ChatResponse(BaseModel):
     llm_provider: Optional[str] = None  # 'gemini' | 'groq' | 'third_party' | 'local_fallback'
     mood: Optional[str] = "normal"
     mood_confidence: Optional[float] = 0.8
+    mood_score: Optional[int] = 5  # 1 to 10 scale
+    likely_causes: Optional[List[Dict[str, Any]]] = None
+    confirmation_question: Optional[str] = None
+    referral: Optional[Dict[str, Any]] = None
+    forward_plan: Optional[List[str]] = None
     degraded: Optional[bool] = False
+    escalation_interrupted: Optional[bool] = False
+
+
+# ---------------------------------------------------------------------------
+# Psychiatrist Features — Daily Mood & Weekly Summary
+# ---------------------------------------------------------------------------
+
+class MoodCheckinRequest(BaseModel):
+    score: int = Field(..., ge=1, le=10, description="Daily mood score from 1 to 10")
+    emotion: str = Field(..., description="Emotion label (e.g. happy, anxious, sad, calm, tired)")
+    notes: Optional[str] = None
+    tags: Optional[List[str]] = None
+
+
+class MoodLogItem(BaseModel):
+    id: str
+    user_id: str
+    score: int
+    emotion: str
+    contributing_factors: Optional[List[Dict[str, Any]]] = None
+    source: str
+    notes: Optional[str] = None
+    created_at: datetime
+
+
+class WeeklyMoodSummary(BaseModel):
+    average_score: float
+    trend: str  # 'improving' | 'stable' | 'declining' | 'fluctuating'
+    best_day: Optional[str] = None
+    worst_day: Optional[str] = None
+    streak_days: int = 1
+    total_logs: int = 0
+    recurring_patterns: List[str] = []
+    daily_scores: List[Dict[str, Any]] = []
+    clinical_insight: str
+
+
+# ---------------------------------------------------------------------------
+# DPDP Privacy & Data Management
+# ---------------------------------------------------------------------------
+
+class DataExportResponse(BaseModel):
+    user_id: str
+    exported_at: datetime
+    profile: Dict[str, Any]
+    sessions: List[Dict[str, Any]]
+    messages: List[Dict[str, Any]]
+    mood_logs: List[Dict[str, Any]]
+    consent_status: Dict[str, Any]
+
+
+class DataDeleteResponse(BaseModel):
+    success: bool
+    user_id: str
+    message: str
+    records_deleted: Dict[str, int]
 
 
 # ---------------------------------------------------------------------------

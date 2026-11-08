@@ -32,8 +32,12 @@ class Settings(BaseSettings):
     openai_compat_model: Optional[str] = None
 
     # Telephony: Bland AI voice escalation (NOT Twilio)
-    # All Bland AI integration tasks owned by Mannat
+    # Default is DRY-RUN mode (ENABLE_REAL_CALLS=false)
     bland_ai_key: Optional[str] = None
+    enable_real_calls: bool = False
+
+    # LangGraph Settings
+    langgraph_checkpointer: str = "memory"  # 'memory' | 'postgres'
 
     # JWT Secret for signing custom session tokens (BUG-003 fix)
     # Generate a strong secret: python -c "import secrets; print(secrets.token_hex(32))"
@@ -44,8 +48,8 @@ class Settings(BaseSettings):
     # Dev Bypass
     dev_bypass_auth: bool = False
 
-    # Demo Routes Gating (Phase 1)
-    enable_demo_routes: bool = False
+    # Demo Routes Gating (active by default for presentations & testing)
+    enable_demo_routes: bool = True
 
     # Phase 5: Multi-Channel Notification Settings
     notify_channels: str = ""  # Comma-separated: sms_fast2sms,telegram,email

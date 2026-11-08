@@ -3,13 +3,13 @@
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.routers import auth, chat, risk, escalation, rag, users, demo, health
+from app.routers import auth, chat, risk, escalation, rag, users, demo, health, mood, settings as settings_router
 from app.config import settings
 
 app = FastAPI(
     title="Yuva Saarthi Backend API",
-    description="Youth well-being companion with safety-routing, crisis escalation, and Hinglish language support.",
-    version="1.1.0"
+    description="Youth well-being companion with LangGraph orchestration, safety-routing, crisis escalation, and Hinglish language support.",
+    version="1.2.0"
 )
 
 # Phase 8: Strict CORS middleware for Web & Native Capacitor clients
@@ -25,10 +25,12 @@ app.add_middleware(
 # Register endpoint routers
 app.include_router(auth.router)
 app.include_router(chat.router)
+app.include_router(mood.router)
 app.include_router(risk.router)
 app.include_router(escalation.router)
 app.include_router(rag.router)
 app.include_router(users.router)
+app.include_router(settings_router.router)
 app.include_router(health.router)  # Phase 6: LLM provider health
 
 # Phase 1: demo routes gated behind ENABLE_DEMO_ROUTES (default False)

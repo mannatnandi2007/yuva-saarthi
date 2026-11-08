@@ -8,7 +8,7 @@ import logging
 from typing import Optional, Dict
 
 from app.config import settings, is_gemini_available, trip_gemini_cooldown
-from app.supabase_client import supabase
+from app.supabase_client import supabase, is_supabase_configured
 
 logger = logging.getLogger(__name__)
 
@@ -124,12 +124,13 @@ def get_session_summary(session_id: str) -> Optional[str]:
     if session_id in _IN_MEMORY_SUMMARIES:
         return _IN_MEMORY_SUMMARIES[session_id]
 
-    try:
-        res = supabase.table("sessions").select("summary_snapshot").eq("id", session_id).single().execute()
-        if res.data and res.data.get("summary_snapshot"):
-            return res.data["summary_snapshot"]
-    except Exception:
-        pass
+    if is_supabase_configured():
+        try:
+            res = supabase.table("sessions").select("summary_snapshot").eq("id", session_id).single().execute()
+            if res.data and res.data.get("summary_snapshot"):
+                return res.data["summary_snapshot"]
+        except Exception:
+            pass
     return None
 
 
@@ -138,8 +139,9 @@ def save_session_summary(session_id: str, summary_text: str) -> None:
     capped_text = _truncate_to_word_cap(summary_text)
     _IN_MEMORY_SUMMARIES[session_id] = capped_text
 
-    try:
-        supabase.table("sessions").update({"summary_snapshot": capped_text}).eq("id", session_id).execute()
-        logger.debug("Persisted summary for session %s: %s", session_id, capped_text[:50])
-    except Exception as e:
-        logger.debug("Could not write summary to DB (%s); cached in-memory.", e)
+    if is_supabase_configured():
+        try:
+            supabase.table("sessions").update({"summary_snapshot": capped_text}).eq("id", session_id).execute()
+            logger.debug("Persisted summary for session %s: %s", session_id, capped_text[:50])
+        except Exception as e:
+            logger.debug("Could not write summary to DB (%s); cached in-memory.", e)

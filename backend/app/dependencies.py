@@ -59,6 +59,27 @@ def _verify_yuvaa_jwt(token: str) -> Optional[AuthenticatedUser]:
         return None
 
 
+def create_jwt_token(user_id: str, username: str = "Student", phone: Optional[str] = None) -> str:
+    """
+    Generate a signed HS256 JWT token for test, demo, or authenticated sessions.
+    """
+    try:
+        import jwt
+        from datetime import datetime, timezone, timedelta
+        expire = datetime.now(timezone.utc) + timedelta(hours=settings.jwt_expire_hours)
+        payload = {
+            "sub": user_id,
+            "username": username,
+            "phone": phone,
+            "exp": expire,
+            "iat": datetime.now(timezone.utc),
+            "iss": "yuvaa_saarthi"
+        }
+        return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
+    except Exception:
+        return f"dev-token-{user_id}"
+
+
 # ---------------------------------------------------------------------------
 # Core authentication dependency
 # ---------------------------------------------------------------------------
