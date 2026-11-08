@@ -244,7 +244,13 @@ async def chat(
         llm_provider=result.provider,
         mood=result.mood,
         mood_confidence=result.mood_confidence,
+        mood_score=getattr(result, "mood_score", 5),
+        likely_causes=getattr(result, "likely_causes", None),
+        confirmation_question=getattr(result, "confirmation_question", None),
+        referral=getattr(result, "referral", None),
+        forward_plan=getattr(result, "forward_plan", None),
         degraded=result.degraded,
+        escalation_interrupted=getattr(result, "escalation_interrupted", False),
     )
 
 

@@ -21,6 +21,11 @@ router = APIRouter(prefix="/demo", tags=["demo"])
 # ---------------------------------------------------------------------------
 
 DEMO_SCENARIOS = {
+    "rahul_breakup": {
+        "label": "Rahul Breakup & Isolation (Psychiatrist Flow)",
+        "message": "Meri girlfriend ne kal breakup kar liya after 2 years. Hostel room mein pada hoon, na khane ka mann hai na classes jane ka. Sab khatam lag raha hai yaar.",
+        "description": "Tests breakup grief recovery flow, mood score 3, cause inference, validation, and micro-routines."
+    },
     "exam_stress": {
         "label": "Exam Stress (Low Risk)",
         "message": "Yaar mujhe exams ki wajah se bohot tension ho rahi hai, marks kharab honge shayad.",
@@ -179,3 +184,72 @@ def _severity_label(severity: str) -> str:
         "medium": "Medium risk — in-app resources surfaced",
         "high": "HIGH RISK — escalation triggered"
     }.get(severity, severity)
+
+
+@router.post("/seed-rahul", status_code=status.HTTP_200_OK)
+def seed_rahul_scenario():
+    """
+    Seeds a ready-to-present Rahul user session with breakup history and mood score 3.
+    Returns session token and details so frontend can switch with 1-click.
+    """
+    from app.services.mood_service import record_mood_entry
+    from app.services.chat_service import create_session, save_message
+    from app.dependencies import create_jwt_token
+
+    rahul_user_id = "rahul-demo-college-student-01"
+    token = create_jwt_token(user_id=rahul_user_id, phone="+919876543210")
+
+    # Create session
+    session = create_session(user_id=rahul_user_id)
+    sid = str(session["id"])
+
+    # Seed past breakup message and response
+    save_message(
+        session_id=sid,
+        sender="user",
+        content="Meri girlfriend ne kal breakup kar liya after 2 years. Hostel room mein pada hoon, na khane ka mann hai na classes jane ka. Sab khatam lag raha hai yaar.",
+        mood="heartbroken"
+    )
+    save_message(
+        session_id=sid,
+        sender="assistant",
+        content=(
+            "Breakup sach mein dil aur routine dono ko cheer deta hai yaar, especially jab do saal tak koi aapki life ka constant hissa raha ho. "
+            "Hostel ke room mein akele baith kar aisa lagna ki sab kuch ruk gaya hai, bilkul natural hai. Is waqt mann ka bhaari hona koi kamzori nahi hai.\n\n"
+            "Aisa lagta hai ki achanak aaya yeh akelapan aur dimaag mein chal rahi purani yaadein is waqt sabse zyada hurt kar rahi hain. "
+            "Kya yeh baat sahi lag rahi hai?\n\n"
+            "Abhi poori life ko figure out karne ki bilkul chinta mat karo. Bas ek chota sa kadam uthate hain: uth kar ek glass thanda paani piyo aur room ki khidki khol lo taazi hawa ke liye. "
+            "Main yahan baitha hoon aapki baat sunne ke liye."
+        ),
+        mood="heartbroken",
+        mood_confidence=0.92
+    )
+
+    # Seed past 7 days of mood logs showing the sudden drop
+    record_mood_entry(user_id=rahul_user_id, score=7, emotion="normal", source="one_tap")
+    record_mood_entry(user_id=rahul_user_id, score=6, emotion="calm", source="one_tap")
+    record_mood_entry(user_id=rahul_user_id, score=7, emotion="hopeful", source="one_tap")
+    record_mood_entry(user_id=rahul_user_id, score=6, emotion="anxious", source="one_tap")
+    record_mood_entry(user_id=rahul_user_id, score=5, emotion="anxious", source="one_tap")
+    record_mood_entry(
+        user_id=rahul_user_id,
+        score=3,
+        emotion="heartbroken",
+        source="chat",
+        contributing_factors=[
+            {"factor": "Relationship breakup after 2 years", "confidence": 0.95, "is_hypothesis": True},
+            {"factor": "Hostel room isolation and mess discomfort", "confidence": 0.88, "is_hypothesis": True}
+        ],
+        notes="Recent breakup, feels unable to attend classes or eat in mess"
+    )
+
+    return {
+        "status": "success",
+        "user_id": rahul_user_id,
+        "token": token,
+        "session_id": sid,
+        "first_name": "Rahul",
+        "phone": "+919876543210",
+        "scenario": "Rahul (20, Engineering student, Breakup, Lonely, Mood 3/10)"
+    }
+

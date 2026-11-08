@@ -12,12 +12,12 @@ import re
 import uuid
 import logging
 from datetime import datetime, timezone
-from typing import Optional, List, Dict
+from typing import Optional, List, Dict, Any
 from dataclasses import dataclass
 from fastapi import HTTPException, status
 
 from app.config import settings
-from app.supabase_client import supabase
+from app.supabase_client import supabase, is_supabase_configured
 from app.services.llm_service import get_ai_response, AIResponse, get_last_request_provider
 from app.schemas import MessageHistoryItem
 
@@ -40,7 +40,13 @@ class ChatServiceResult:
     provider: str = "local_fallback"  # 'gemini' | 'groq' | 'third_party' | 'local_fallback'
     mood: str = "normal"
     mood_confidence: float = 0.8
+    mood_score: int = 5
+    likely_causes: Optional[List[Dict[str, Any]]] = None
+    confirmation_question: Optional[str] = None
+    referral: Optional[Dict[str, Any]] = None
+    forward_plan: Optional[List[str]] = None
     degraded: bool = False
+    escalation_interrupted: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -63,6 +69,13 @@ def get_latest_session_summary(user_id: str) -> Optional[str]:
     Security: the query is always filtered by user_id so user A can never
     receive user B's conversation context.
     """
+    if not is_supabase_configured():
+        # Check in-memory sessions for this user
+        user_sess = [s for s in _IN_MEMORY_SESSIONS.values() if str(s.get("user_id")) == str(user_id)]
+        if user_sess:
+            return user_sess[-1].get("summary_snapshot")
+        return None
+
     try:
         result = (
             supabase.table("sessions")
@@ -99,6 +112,17 @@ def create_session(user_id: str) -> dict:
     Maintains an in-memory session registry for offline resilience.
     """
     prior_summary = get_latest_session_summary(user_id)
+
+    if not is_supabase_configured():
+        sid = str(uuid.uuid4())
+        row = {
+            "id": sid,
+            "user_id": user_id,
+            "started_at": datetime.now(timezone.utc).isoformat(),
+            "summary_snapshot": prior_summary,
+        }
+        _IN_MEMORY_SESSIONS[sid] = row
+        return row
 
     try:
         try:
@@ -211,6 +235,13 @@ def list_sessions(user_id: str, limit: int = 50, offset: int = 0) -> List[dict]:
     Enriched with human-friendly 'heading' and supports limit/offset pagination (Phase 4).
     Called by GET /sessions.
     """
+    if not is_supabase_configured():
+        matching = [s for s in _IN_MEMORY_SESSIONS.values() if str(s.get("user_id")) == str(user_id)]
+        matching = sorted(matching, key=lambda s: s.get("started_at", ""), reverse=True)
+        for r in matching:
+            snapshot = r.get("summary_snapshot")
+            r["heading"] = generate_chat_heading(summary=snapshot)
+        return matching[offset:offset + limit]
     try:
         result = (
             supabase.table("sessions")
@@ -465,6 +496,15 @@ def save_message(
     if mood_confidence is not None:
         payload["mood_confidence"] = mood_confidence
 
+    if not is_supabase_configured():
+        msg = {
+            "id": str(uuid.uuid4()),
+            **payload,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        _IN_MEMORY_MESSAGES.setdefault(session_id, []).append(msg)
+        return msg
+
     try:
         result = supabase.table("messages").insert(payload).execute()
         if not result.data:
@@ -616,104 +656,58 @@ async def send_chat_message(
     except Exception as hist_err:
         logger.debug("Could not fetch turns for session %s: %s", session_id, hist_err)
 
-    ai_result: AIResponse = await get_ai_response(
-        user_message=message,
-        session_id=session_id,
-        user_id=user_id,
-        rolling_summary=rolling_summary,
-        turns=turns,
-    )
+    # Step 3: Run full conversation turn through LangGraph StateGraph
+    from app.graph.workflow import run_yuva_graph
+    from app.graph.state import YuvaSaarthiState
 
-    # Phase 6 Telemetry: read which provider actually served this request
-    active_provider = get_last_request_provider()
-    logger.info("[TELEMETRY] session=%s provider=%s", session_id, active_provider)
+    initial_graph_state: YuvaSaarthiState = {
+        "user_id": user_id,
+        "session_id": session_id,
+        "current_input": message,
+        "messages": turns,
+    }
+
+    graph_state = await run_yuva_graph(initial_graph_state)
+
+    reply_text = graph_state.get("response", "")
+    final_severity = graph_state.get("risk_level", "none")
+    final_category = graph_state.get("risk_category", "none")
+    final_rationale = graph_state.get("risk_rationale", "")
+    final_mood = graph_state.get("emotion", "normal")
+    final_mood_score = graph_state.get("mood_score", 5)
+    likely_causes = graph_state.get("likely_causes", [])
+    confirmation_question = graph_state.get("confirmation_question", "")
+    referral = graph_state.get("referral", {})
+    forward_plan = graph_state.get("forward_plan", [])
+    action_taken = graph_state.get("action_taken", "logged_only")
+    active_provider = graph_state.get("llm_provider", "local_fallback")
+    escalation_interrupted = graph_state.get("escalation_interrupted", False)
+
+    logger.info("[LANGGRAPH TELEMETRY] session=%s provider=%s score=%d risk=%s", session_id, active_provider, final_mood_score, final_severity)
 
     # Step 4: Persist the assistant's response with risk metadata and mood
     save_message(
         session_id=session_id,
         sender="assistant",
-        content=ai_result.reply,
-        risk_tier=ai_result.severity if ai_result.severity != "none" else None,
-        risk_rationale=ai_result.rationale if ai_result.severity != "none" else None,
-        mood=ai_result.mood,
-        mood_confidence=ai_result.mood_confidence,
+        content=reply_text,
+        risk_tier=final_severity if final_severity != "none" else None,
+        risk_rationale=final_rationale if final_severity != "none" else None,
+        mood=final_mood,
+        mood_confidence=0.85,
     )
 
-    # Step 5: Determine action taken
-    if ai_result.severity == "high" and ai_result.category == "abuse":
-        # Rule §3.4a: Abuse detection bypasses personal contacts completely
-        action_taken = "routed_to_helpline"
-    elif ai_result.severity == "high":
-        action_taken = "call_placed"
-    else:
-        action_taken = "logged_only"
-
-    # Step 6: Log risk event to DB and obtain risk_event_id
+    # Step 5: Log risk event to DB and obtain risk_event_id
     risk_event_id = None
-    if message_id and ai_result.severity != "none":
+    if message_id and final_severity != "none":
         risk_event_id = _log_risk_event(
             user_id=user_id,
             message_id=message_id,
-            severity=ai_result.severity,
-            category=ai_result.category,
+            severity=final_severity,
+            category=final_category,
             action_taken=action_taken,
         )
 
-    # Step 7: Trigger escalation for HIGH self-harm ONLY (DECISION 2 — tightened)
-    # Voice calls + notifications: severity == high AND category == self_harm
-    # Medium severity / anxiety keywords: in-app grounding only (no external notification)
-    # Abuse bypass: category == abuse — NO personal contacts contacted (§3.4a)
-
-    should_escalate = (
-        ai_result.severity == "high"
-        and ai_result.category in ("self_harm", "suicide")
-        and ai_result.category != "abuse"
-    )
-
-    if should_escalate:
-        escalation_reason = "acute self-harm danger"
-
-        # 7a: Bland AI voice calls (existing)
-        try:
-            import asyncio
-            asyncio.create_task(
-                asyncio.to_thread(
-                    _trigger_escalation_background,
-                    user_id=user_id,
-                    category=ai_result.category,
-                    risk_event_id=risk_event_id,
-                    escalation_reason=escalation_reason,
-                )
-            )
-        except Exception:
-            _trigger_escalation_background(
-                user_id=user_id,
-                category=ai_result.category,
-                risk_event_id=risk_event_id,
-                escalation_reason=escalation_reason,
-            )
-
-        # 7b: Multi-channel notifications (Phase 5 — SMS, Telegram, Email)
-        try:
-            import asyncio
-            asyncio.create_task(
-                asyncio.to_thread(
-                    _trigger_notifications_background,
-                    user_id=user_id,
-                    risk_event_id=risk_event_id,
-                    severity=ai_result.severity,
-                    category=ai_result.category,
-                )
-            )
-        except Exception:
-            _trigger_notifications_background(
-                user_id=user_id,
-                risk_event_id=risk_event_id,
-                severity=ai_result.severity,
-                category=ai_result.category,
-            )
-
-    # Step 8: Derive conversation heading immediately & update rolling summary asynchronously
+    # Step 6: Derive conversation heading immediately & update rolling summary asynchronously
     heading = generate_chat_heading(summary=rolling_summary, first_message=message)
 
     def _background_summary_job():
@@ -722,7 +716,7 @@ async def send_chat_message(
             new_summary = generate_rolling_summary(
                 existing_summary=rolling_summary,
                 user_message=message,
-                assistant_reply=ai_result.reply,
+                assistant_reply=reply_text,
             )
             derived_heading = generate_chat_heading(summary=new_summary, first_message=message)
             full_snapshot = f"Heading: {derived_heading}\n\n{new_summary}"
@@ -741,16 +735,22 @@ async def send_chat_message(
         pass
 
     return ChatServiceResult(
-        reply=ai_result.reply,
-        severity=ai_result.severity,
-        category=ai_result.category,
-        rationale=ai_result.rationale,
+        reply=reply_text,
+        severity=final_severity,
+        category=final_category,
+        rationale=final_rationale,
         action_taken=action_taken,
         heading=heading,
         provider=active_provider,
-        mood=getattr(ai_result, "mood", "normal"),
-        mood_confidence=getattr(ai_result, "mood_confidence", 0.8),
-        degraded=getattr(ai_result, "degraded", False),
+        mood=final_mood,
+        mood_confidence=0.85,
+        mood_score=final_mood_score,
+        likely_causes=likely_causes,
+        confirmation_question=confirmation_question,
+        referral=referral,
+        forward_plan=forward_plan,
+        degraded=active_provider == "local_fallback",
+        escalation_interrupted=escalation_interrupted,
     )
 
 
