@@ -48,6 +48,105 @@ export function MessageBubble({ message, isLatest = false }) {
       >
         {message.content}
 
+        {/* Contributing Factors Hypotheses */}
+        {!isUser && message.likely_causes && message.likely_causes.length > 0 && (
+          <div
+            style={{
+              marginTop: '10px',
+              padding: '8px 12px',
+              backgroundColor: 'var(--surface-2, #F8F7FF)',
+              borderRadius: 'var(--radius-md, 10px)',
+              border: '1.5px solid var(--stroke)',
+            }}
+          >
+            <div style={{ fontSize: '11px', fontWeight: 800, textTransform: 'uppercase', color: 'var(--text-muted)', marginBottom: '4px' }}>
+              Potential Contributing Factors (Hypotheses)
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              {message.likely_causes.map((c, i) => (
+                <div key={i} style={{ fontSize: '12px', display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text)' }}>
+                  <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: 'var(--lilac, #C8B8FF)', border: '1px solid var(--stroke)' }} />
+                  <span>{c.factor || c}</span>
+                  {c.confidence && (
+                    <span style={{ fontSize: '10px', opacity: 0.7 }}>({Math.round(c.confidence * 100)}% match)</span>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Forward-Looking Plan / Micro-Steps */}
+        {!isUser && message.forward_plan && message.forward_plan.length > 0 && (
+          <div
+            style={{
+              marginTop: '10px',
+              padding: '8px 12px',
+              backgroundColor: 'var(--mint, #B8F2E6)',
+              color: '#16131F',
+              borderRadius: 'var(--radius-md, 10px)',
+              border: '1.5px solid var(--stroke)',
+            }}
+          >
+            <div style={{ fontSize: '11px', fontWeight: 800, textTransform: 'uppercase', marginBottom: '4px' }}>
+              Gentle Next Steps for Today
+            </div>
+            <ul style={{ margin: 0, paddingLeft: '16px', fontSize: '12px', fontWeight: 600 }}>
+              {message.forward_plan.map((step, idx) => (
+                <li key={idx} style={{ marginBottom: '2px' }}>{step}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* Structured Referral Card */}
+        {!isUser && message.referral && message.referral.tier && message.referral.tier !== 'self_help' && (
+          <div
+            style={{
+              marginTop: '10px',
+              padding: '10px 12px',
+              backgroundColor: message.referral.tier === 'escalation' ? 'var(--coral, #FF6B6B)' : 'var(--butter, #FFE699)',
+              color: '#16131F',
+              borderRadius: 'var(--radius-md, 10px)',
+              border: '1.5px solid var(--stroke)',
+            }}
+          >
+            <div style={{ fontSize: '11px', fontWeight: 800, textTransform: 'uppercase' }}>
+              {message.referral.tier === 'escalation' ? '⚠️ Emergency Resource' : '🌱 Professional Support Referral'}
+            </div>
+            <div style={{ fontSize: '12px', fontWeight: 600, marginTop: '2px' }}>
+              {message.referral.recommendation}
+            </div>
+            {message.referral.contact && (
+              <div style={{ fontSize: '11px', fontWeight: 700, marginTop: '4px', padding: '3px 8px', backgroundColor: '#ffffff', borderRadius: '4px', border: '1px solid var(--stroke)' }}>
+                📞 {message.referral.contact}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Confirmation Question Pill */}
+        {!isUser && message.confirmation_question && (
+          <div
+            style={{
+              marginTop: '10px',
+              padding: '6px 12px',
+              backgroundColor: 'var(--butter, #FFE699)',
+              color: '#16131F',
+              borderRadius: 'var(--radius-pill)',
+              border: '1.5px solid var(--stroke)',
+              fontSize: '12px',
+              fontWeight: 700,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+            }}
+          >
+            <span>💬</span>
+            <span>{message.confirmation_question}</span>
+          </div>
+        )}
+
         {/* Assistant Mood Badge if present */}
         {!isUser && moodMeta && moodKey !== 'normal' && (
           <div

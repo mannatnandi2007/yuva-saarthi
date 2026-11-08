@@ -98,4 +98,25 @@ export async function pingBackendWarmup(onStatusChange) {
   return false;
 }
 
+// ---------------------------------------------------------------------------
+// Psychiatrist Features API Endpoints
+// ---------------------------------------------------------------------------
+
+export const moodApi = {
+  checkin: (payload) => apiClient.post('/mood/checkin', payload),
+  getWeeklySummary: () => apiClient.get('/mood/weekly-summary'),
+  getHistory: (limit = 30) => apiClient.get(`/mood/history?limit=${limit}`),
+};
+
+export const demoApi = {
+  seedRahul: () => apiClient.post('/demo/seed-rahul'),
+  getScenarios: () => apiClient.get('/demo/scenarios'),
+  loadScenario: (scenario) => apiClient.post('/demo/load-scenario', { scenario }),
+};
+
+export const settingsApi = {
+  exportData: () => apiClient.post('/settings/export-data'),
+  deleteData: (confirm) => apiClient.post('/settings/delete-data', { confirm_delete: confirm }),
+};
+
 export default apiClient;

@@ -21,15 +21,31 @@ import ContactsDrawer from '../components/ContactsDrawer';
 import PolicyModal from '../components/PolicyModal';
 import apiClient from '../api/client';
 
-export default function Chat() {
+export default function Chat({ onNavigate }) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isContactsOpen, setIsContactsOpen] = useState(false);
   const [isPolicyOpen, setIsPolicyOpen] = useState(false);
+  const [isSeedingRahul, setIsSeedingRahul] = useState(false);
   const [contacts, setContacts] = useState([]);
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
   const [isDesktop, setIsDesktop] = useState(
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
   );
+
+  const handleSeedRahul = async () => {
+    setIsSeedingRahul(true);
+    try {
+      const res = await apiClient.post('/demo/seed-rahul');
+      if (fetchSessions) await fetchSessions();
+      if (res.data?.session_id) {
+        selectSession(res.data.session_id);
+      }
+    } catch (err) {
+      console.error('Failed to seed Rahul:', err);
+    } finally {
+      setIsSeedingRahul(false);
+    }
+  };
 
   const {
     sessions,
@@ -195,7 +211,110 @@ export default function Chat() {
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            {/* Rahul Demo Button */}
+            <button
+              type="button"
+              onClick={handleSeedRahul}
+              disabled={isSeedingRahul}
+              title="Seed and load Rahul scenario (Breakup / Lonely / Lowest Mood)"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                padding: '6px 12px',
+                borderRadius: 'var(--radius-pill)',
+                border: '1.5px solid var(--stroke)',
+                backgroundColor: 'var(--butter, #FFE699)',
+                color: '#16131F',
+                fontSize: '12px',
+                fontWeight: 800,
+                cursor: 'pointer',
+                boxShadow: 'var(--shadow-hard-sm)',
+              }}
+            >
+              <span>⚡</span>
+              <span>{isSeedingRahul ? 'Seeding...' : 'Demo: Rahul Breakup'}</span>
+            </button>
+
+            {/* Dashboard Link */}
+            {onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate('dashboard')}
+                title="Mood Dashboard"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '6px 12px',
+                  borderRadius: 'var(--radius-pill)',
+                  border: '1.5px solid var(--stroke)',
+                  backgroundColor: 'var(--mint, #B8F2E6)',
+                  color: '#16131F',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  boxShadow: 'var(--shadow-hard-sm)',
+                }}
+              >
+                <span>📊</span>
+                <span className="hide-on-mobile">Dashboard</span>
+              </button>
+            )}
+
+            {/* Resources Link */}
+            {onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate('resources')}
+                title="Mental Health Resources & Helplines"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '6px 12px',
+                  borderRadius: 'var(--radius-pill)',
+                  border: '1.5px solid var(--stroke)',
+                  backgroundColor: 'var(--surface-2)',
+                  color: 'var(--text)',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  boxShadow: 'var(--shadow-hard-sm)',
+                }}
+              >
+                <span>🌱</span>
+                <span className="hide-on-mobile">Resources</span>
+              </button>
+            )}
+
+            {/* Settings Link */}
+            {onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate('settings')}
+                title="Privacy & DPDP Settings"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '6px 12px',
+                  borderRadius: 'var(--radius-pill)',
+                  border: '1.5px solid var(--stroke)',
+                  backgroundColor: 'var(--surface-2)',
+                  color: 'var(--text)',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  boxShadow: 'var(--shadow-hard-sm)',
+                }}
+              >
+                <span>⚙️</span>
+                <span className="hide-on-mobile">Settings</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setIsPolicyOpen(true)}

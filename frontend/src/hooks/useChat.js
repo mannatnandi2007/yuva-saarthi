@@ -187,6 +187,11 @@ export function useChat({ currentSessionId, onSessionCreated, onSessionsRefresh 
           content: replyText,
           mood: resolvedMood,
           mood_confidence: confidence,
+          mood_score: data.mood_score,
+          likely_causes: data.likely_causes,
+          confirmation_question: data.confirmation_question,
+          referral: data.referral,
+          forward_plan: data.forward_plan,
           created_at: new Date().toISOString(),
         };
 
