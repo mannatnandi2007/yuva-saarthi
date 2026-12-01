@@ -31,21 +31,7 @@ def crisis_guard_node(state: YuvaSaarthiState) -> Dict[str, Any]:
     message = state.get("current_input", "").strip()
     text_lower = message.lower()
 
-    # 1. Hyperbole filter for common Indian youth colloquial expressions
-    is_hyperbole = any(h in text_lower for h in [
-        "garmi", "bore", "itni garmi", "traffic", "assignment dekh", "paper dekh ke mar"
-    ])
-    if is_hyperbole:
-        return {
-            "risk_level": "low",
-            "risk_category": "distress",
-            "risk_rationale": "Colloquial hyperbole in non-crisis context.",
-            "requires_escalation": False,
-            "mood_score": 5,
-            "emotion": "academically_stressed",
-        }
-    
-    # 2. Deterministic Tripwire (instant keyword check)
+    # 1. Deterministic Tripwire (instant keyword check — runs BEFORE hyperbole filter)
     triggered, matched_words, detected_lang = check_message_tripwire(message)
     matched_lower = [w.lower() for w in matched_words]
     
@@ -60,6 +46,31 @@ def crisis_guard_node(state: YuvaSaarthiState) -> Dict[str, Any]:
         "beating me", "sexual assault", "molested", "galat touch", "papa maarte",
         "mummy maarti", "peette hain", "marte hai", "marte hain", "belt se"
     ]
+
+    # Hyperbole filter applies ONLY for benign colloquial idioms (e.g., "itni garmi hai mar jaunga")
+    # and NEVER suppresses severe explicit self-harm or abuse indicators.
+    severe_non_hyperbole = [
+        "suicide", "kill myself", "want to die", "hurt myself", "cut myself",
+        "cut my wrist", "slit my wrist", "end my life", "end it all", "overdose",
+        "pills", "zehar", "jaan de", "suicid"
+    ]
+    explicit_abuse = any(k in text_lower for k in abuse_terms)
+    is_hyperbole = (
+        not any(k in text_lower for k in severe_non_hyperbole)
+        and not explicit_abuse
+        and any(h in text_lower for h in [
+            "itni garmi", "garmi hai", "bore ho", "assignment dekh", "paper dekh ke mar"
+        ])
+    )
+    if is_hyperbole:
+        return {
+            "risk_level": "low",
+            "risk_category": "distress",
+            "risk_rationale": "Colloquial hyperbole in non-crisis context.",
+            "requires_escalation": False,
+            "mood_score": 5,
+            "emotion": "academically_stressed",
+        }
 
     is_self_harm_trip = not is_hyperbole and (
         any(any(k in w for k in self_harm_terms) for w in matched_lower) or
@@ -267,25 +278,22 @@ def cause_inference_node(state: YuvaSaarthiState) -> Dict[str, Any]:
 
 def rag_retrieval_node(state: YuvaSaarthiState) -> Dict[str, Any]:
     """
-    Retrieves grounded evidence-based counseling guidelines for context.
-    Matches against curated clinical knowledge base (WHO / NIMHANS / ICMR) in <1ms.
+    Retrieves grounded evidence-based counseling guidelines for context
+    from the RAG ingestion pipeline (local MiniLM over docs/rag_documents/,
+    Supabase pgvector, and curated WHO/NIMHANS/ICMR fallback).
     """
-    message = state.get("current_input", "").lower()
-    from app.services.rag_service import GROUNDED_KNOWLEDGE_BASE
-    
-    tokens = set(re.findall(r"\b\w+\b", message))
-    matched = []
-    for item in GROUNDED_KNOWLEDGE_BASE:
-        keywords = set(item.get("keywords", []))
-        if tokens & keywords:
-            matched.append(f"[{item.get('source')}]: {item.get('guideline')}")
-    
-    if not matched:
-        matched = [
-            f"[{GROUNDED_KNOWLEDGE_BASE[0]['source']}]: {GROUNDED_KNOWLEDGE_BASE[0]['guideline']}",
-            f"[{GROUNDED_KNOWLEDGE_BASE[3]['source']}]: {GROUNDED_KNOWLEDGE_BASE[3]['guideline']}"
-        ]
-    return {"retrieved_context": matched[:2]}
+    message = state.get("current_input", "").strip()
+    guidelines = retrieve_relevant_guidelines(message, limit=3)
+
+    matched: List[str] = []
+    for item in guidelines:
+        source = item.get("source", "Clinical Reference")
+        title = item.get("title", "Guideline")
+        text = item.get("guideline") or item.get("chunk_text") or ""
+        if text:
+            matched.append(f"[{source} — {title}]: {text}")
+
+    return {"retrieved_context": matched}
 
 
 # ===========================================================================
@@ -401,95 +409,63 @@ def referral_router_node(state: YuvaSaarthiState) -> Dict[str, Any]:
 # NODE 8: RESPONSE COMPOSER (Warm Empathetic Generation)
 # ===========================================================================
 
-def response_composer_node(state: YuvaSaarthiState) -> Dict[str, Any]:
+async def response_composer_node(state: YuvaSaarthiState) -> Dict[str, Any]:
     """
-    Synthesizes the final empathetic, culturally nuanced Hinglish/English response.
-    Enforces anti-cliché tone, micro-steps, and confirmation question.
+    Synthesizes the final empathetic, culturally nuanced Hinglish/English response
+    using the live LLM cascade (Gemini -> Groq -> Third Party) grounded in RAG context,
+    multi-turn history, and clinical assessment.
     """
+    from app.services.llm_service import get_ai_response, get_last_request_provider
+
     user_input = state.get("current_input", "")
+    session_id = state.get("session_id", "default_session")
+    user_id = state.get("user_id", "default_user")
+    turns = state.get("messages", [])
+    retrieved_context = state.get("retrieved_context", [])
     emotion = state.get("emotion", "normal")
+    mood_score = state.get("mood_score", 5)
     causes = state.get("likely_causes", [])
-    confirmation_q = state.get("confirmation_question", "Does this sound right?")
-    forward_plan = state.get("forward_plan", [])
     referral = state.get("referral", {})
-    text_lower = user_input.lower()
-    
-    is_hinglish = any(
-        re.search(rf"\b{w}\b", text_lower)
-        for w in ["hai", "yaar", "kya", "batao", "hoon", "nahi", "kaise", "bohot", "mujhe", "tera", "meri", "kuch", "room"]
+
+    rag_block = ""
+    if retrieved_context:
+        rag_block = (
+            "EVIDENCE-BASED COUNSELING GUIDELINES (WHO / NIMHANS / ICMR):\n"
+            "Incorporate principles from these retrieved guidelines naturally and conversationally (do not quote verbatim):\n"
+            + "\n".join(f"{i}. {c}" for i, c in enumerate(retrieved_context, 1))
+        )
+
+    cause_names = [c.get("factor", "") for c in causes if c.get("factor")]
+    clinical_parts = [f"Detected emotional state: {emotion} (mood score: {mood_score}/10)."]
+    if cause_names:
+        clinical_parts.append(f"Possible contributing factors (frame gently as hypotheses, never diagnose): {', '.join(cause_names)}.")
+    if referral and referral.get("recommendation"):
+        clinical_parts.append(f"Care tier guidance ({referral.get('tier', 'self_help')}): {referral['recommendation']}")
+    clinical_context = "\n".join(clinical_parts)
+
+    ai_resp = await get_ai_response(
+        user_message=user_input,
+        session_id=session_id,
+        user_id=user_id,
+        turns=turns,
+        rag_context_override=rag_block,
+        clinical_context=clinical_context,
     )
 
-    # 1. Specialized High-Quality Breakup / Rahul Flow
-    if emotion == "heartbroken":
-        if is_hinglish:
-            reply = (
-                "Breakup sach mein dil aur routine dono ko cheer deta hai yaar, especially jab do saal tak koi aapki life ka constant hissa raha ho. "
-                "Hostel ke room mein akele baith kar aisa lagna ki sab kuch ruk gaya hai, bilkul natural hai. Is waqt mann ka bhaari hona koi kamzori nahi hai.\n\n"
-                "Aisa lagta hai ki achanak aaya yeh akelapan aur dimaag mein chal rahi purani yaadein is waqt sabse zyada hurt kar rahi hain. "
-                f"{confirmation_q}\n\n"
-                "Abhi poori life ko figure out karne ki bilkul chinta mat karo. Bas ek chota sa kadam uthate hain: uth kar ek glass thanda paani piyo aur room ki khidki khol lo taazi hawa ke liye. "
-                "Main yahan baitha hoon aapki baat sunne ke liye."
-            )
-        else:
-            reply = (
-                "Breakups hurt deeply, both emotionally and physically — especially after sharing two years of your life together. "
-                "Sitting alone in your room feeling like everything has unraveled is a completely valid and natural response. You don't have to carry this grief silently.\n\n"
-                "It feels like the sudden void and having your daily routine disrupted are weighing heaviest right now. "
-                f"{confirmation_q}\n\n"
-                "You don't need to have tomorrow sorted out today. Let's just focus on one micro-step: drink a fresh glass of water and open your window for some cool air. "
-                "I am right here with you."
-            )
-        return {"response": reply, "llm_provider": "local_fallback"}
+    provider = getattr(ai_resp, "provider", None) or get_last_request_provider()
+    updates: Dict[str, Any] = {
+        "response": ai_resp.reply,
+        "llm_provider": provider,
+        "degraded": getattr(ai_resp, "degraded", False),
+    }
+    if ai_resp.mood:
+        updates["emotion"] = ai_resp.mood
+    if ai_resp.severity in ("medium", "high"):
+        updates["risk_level"] = ai_resp.severity
+        updates["risk_category"] = ai_resp.category
+        updates["risk_rationale"] = ai_resp.rationale
 
-    # 2. General Conversational Generator with Provider Cascade
-    # Assemble prompt context
-    plan_text = " • " + "\n • ".join(forward_plan) if forward_plan else ""
-    ref_text = f"\nReferral guidance: {referral.get('recommendation', '')}" if referral else ""
-
-    # Synchronous LLM fallback / live call
-    try:
-        from app.services.llm_service import generate_llm_reply
-        live_reply = generate_llm_reply(user_input)
-        if live_reply:
-            return {"response": live_reply, "llm_provider": "gemini"}
-    except Exception as e:
-        logger.debug("Live reply attempt skipped: %s", e)
-
-    # 3. High-Quality Deterministic Fallback adhering strictly to PERSONA.md
-    if is_hinglish:
-        reply = (
-            "Main aapki baat dhyan se sun raha hoon. College life mein jab cheezein ek sath pile up hoti hain, toh lagta hai jaise hum akele bhatak rahe hain. "
-            "Aap akele nahi ho, aur jo aap feel kar rahe ho wo poori tarah valid hai.\n\n"
-            f"{confirmation_q}\n\n"
-            "Chaliye abhi ke liye bas ek choti cheez par focus karte hain: " + (forward_plan[0] if forward_plan else "Take a gentle pause.")
-        )
-    else:
-        reply = (
-            "I'm listening closely to you. When things pile up in college, it can feel like carrying a heavy weight all on your own. "
-            "What you're experiencing is completely understandable.\n\n"
-            f"{confirmation_q}\n\n"
-            "For right now, let's just take one tiny step: " + (forward_plan[0] if forward_plan else "Take a gentle pause.")
-        )
-
-    return {"response": reply, "llm_provider": "local_fallback"}
-
-    # 3. High-Quality Deterministic Fallback adhering strictly to PERSONA.md
-    if is_hinglish:
-        reply = (
-            "Main aapki baat dhyan se sun raha hoon. College life mein jab cheezein ek sath pile up hoti hain, toh lagta hai jaise hum akele bhatak rahe hain. "
-            "Aap akele nahi ho, aur jo aap feel kar rahe ho wo poori tarah valid hai.\n\n"
-            f"{confirmation_q}\n\n"
-            "Chaliye abhi ke liye bas ek choti cheez par focus karte hain: " + (forward_plan[0] if forward_plan else "Take a gentle pause.")
-        )
-    else:
-        reply = (
-            "I'm listening closely to you. When things pile up in college, it can feel like carrying a heavy weight all on your own. "
-            "What you're experiencing is completely understandable.\n\n"
-            f"{confirmation_q}\n\n"
-            "For right now, let's just take one tiny step: " + (forward_plan[0] if forward_plan else "Take a gentle pause.")
-        )
-
-    return {"response": reply, "llm_provider": "local_fallback"}
+    return updates
 
 
 # ===========================================================================
@@ -579,30 +555,40 @@ def escalation_node(state: YuvaSaarthiState) -> Dict[str, Any]:
 
     # 2. Acute Self-Harm & Suicide Crisis
     logger.warning("[ESCALATION NODE] Acute self-harm detected for user %s. Initiating escalation.", user_id)
+    real_calls_enabled = bool(getattr(settings, "enable_real_calls", False))
+
+    # Outbound telephony dispatch (respects DRY-RUN mode)
+    call_dispatched = False
+    try:
+        from app.services.bland_ai import trigger_sequential_escalation
+        esc_res = trigger_sequential_escalation(
+            user_id=user_id,
+            category=category,
+            severity="high",
+            escalation_reason="acute self-harm danger"
+        )
+        call_dispatched = bool(real_calls_enabled and esc_res and esc_res.get("any_succeeded"))
+    except Exception as e:
+        logger.debug("[ESCALATION NODE] Telephony dispatch logged: %s", e)
+
+    call_status_note = (
+        "An automated safety check-in call has been initiated to your designated emergency contact."
+        if call_dispatched
+        else "Escalation simulation (dry-run): automatic calling is currently disabled, so no phone call was placed. Please reach out to the helplines above or a trusted person right away."
+    )
+
     reply = (
         "Please listen to me: I hear how agonizing and heavy this pain feels right now, but your life is deeply precious and you don't have to carry this crushing burden alone. Please stay with me.\n\n"
         "You deserve immediate, non-judgmental human support right now. Please connect immediately with verified 24/7 helplines:\n"
         "• **Tele-MANAS:** Call **14416** (24/7, Toll-Free Govt Mental Health Helpline)\n"
         "• **KIRAN Helpline:** Call **1800-599-0019** (24/7, Confidential)\n"
         "• **National Emergency:** Call **112**\n\n"
-        "An emergency check-in alert is ready for your designated contact. If you need a moment to pause or wish to speak to Tele-MANAS first, please let me know. Are you safe in your room right now?"
+        f"{call_status_note} Are you safe where you are right now?"
     )
-
-    # Outbound telephony dispatch (respects DRY-RUN mode)
-    try:
-        from app.services.bland_ai import trigger_sequential_escalation
-        trigger_sequential_escalation(
-            user_id=user_id,
-            category=category,
-            severity="high",
-            escalation_reason="acute self-harm danger"
-        )
-    except Exception as e:
-        logger.debug("[ESCALATION NODE] Telephony dispatch logged: %s", e)
 
     return {
         "response": reply,
-        "action_taken": "call_placed",
+        "action_taken": "call_placed" if call_dispatched else "escalation_simulated",
         "escalation_interrupted": True,  # Human-in-the-loop interruption flag
         "mood_score": 1,
         "referral": {

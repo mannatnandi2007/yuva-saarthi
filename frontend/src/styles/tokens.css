@@ -1,74 +1,119 @@
 /* ==========================================================================
-   Yuva Saarthi — Design Tokens & Core Variables
-   Phase 6: Flat pastel design system, zero gradients, solid strokes
+   Yuva Saarthi — Liquid Glass + Soft Neumorphism Design System
+   Primary Font: Montserrat | Brand Color: Royal Blue
    ========================================================================== */
 
-@import "@fontsource/fraunces/400.css";
-@import "@fontsource/fraunces/600.css";
-@import "@fontsource/fraunces/700.css";
-@import "@fontsource/outfit/400.css";
-@import "@fontsource/outfit/500.css";
-@import "@fontsource/outfit/600.css";
-@import "@fontsource/outfit/700.css";
-
 :root {
-  /* Color Palette — Light Mode */
-  --bg: #EEF0FB;
-  --surface: #FFFFFF;
-  --surface-2: #E4E7F7;
-  --surface-glass: rgba(255, 255, 255, 0.58);
-  --text: #16131F;
-  --text-muted: #5A5670;
-  --stroke: #16131F;
+  /* Light Mode Palette */
+  --bg: #FFFFFF;
+  --bg-secondary: #F5F8FF;
+  --bg-gradient: linear-gradient(180deg, #FFFFFF 0%, #EEF3FF 100%);
+  --ambient-glow: radial-gradient(circle at 18% 12%, rgba(65, 105, 225, 0.10), transparent 48%),
+                  radial-gradient(circle at 85% 78%, rgba(65, 105, 225, 0.08), transparent 44%);
 
-  /* Pastels (Solid Fills) */
-  --lilac: #C9BDFF;
-  --pink: #F6A9D5;
-  --sky: #A8D8F5;
-  --yellow: #F8D66D;
-  --mint: #B6E8CF;
-  --coral: #FF8F7A;
+  /* Layered Liquid Glass Surfaces */
+  --glass-bg: rgba(255, 255, 255, 0.72);
+  --glass-bg-elevated: rgba(255, 255, 255, 0.86);
+  --glass-bg-subtle: rgba(245, 248, 255, 0.68);
+  --surface: #FFFFFF;
+  --surface-2: #F0F4FC;
+  --surface-hover: #E7EEFC;
+
+  /* Borders & Specular Highlights */
+  --border: #E4EAF5;
+  --border-strong: #CBD6EC;
+  --glass-border: rgba(255, 255, 255, 0.85);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.92), inset 0 -1px 0 rgba(65, 105, 225, 0.05);
+
+  /* Brand Royal Blue */
+  --primary: #4169E1;
+  --primary-deep: #2447B8;
+  --primary-soft: rgba(65, 105, 225, 0.10);
+  --primary-ring: rgba(65, 105, 225, 0.28);
+
+  /* Text */
+  --text: #172033;
+  --text-muted: #68758B;
+
+  /* Semantic */
+  --danger: #DC2626;
+  --danger-soft: rgba(220, 38, 38, 0.08);
+  --danger-border: rgba(220, 38, 38, 0.28);
+  --warning: #D97706;
+  --warning-soft: rgba(217, 119, 6, 0.10);
+  --success: #059669;
+  --success-soft: rgba(5, 150, 105, 0.10);
 
   /* Typography */
-  --font-heading: 'Fraunces', Georgia, serif;
-  --font-body: 'Outfit', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-sans: 'Montserrat', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 
-  /* Geometry & Strokes */
-  --border-width: 2px;
-  --border-width-control: 2.5px;
-  --border-width-mascot: 3px;
+  /* 8px Spacing Scale */
+  --space-1: 8px;
+  --space-2: 16px;
+  --space-3: 24px;
+  --space-4: 32px;
+  --space-5: 40px;
+  --space-6: 48px;
 
-  --radius-sm: 8px;
-  --radius-md: 14px;
-  --radius-lg: 20px;
+  /* Radii */
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-xl: 28px;
   --radius-pill: 9999px;
 
-  /* Strict Offset Shadows (No blurry drop shadows) */
-  --shadow-hard: 3px 3px 0 var(--stroke);
-  --shadow-hard-sm: 2px 2px 0 var(--stroke);
-  --shadow-hard-lg: 4px 4px 0 var(--stroke);
-  --shadow-none: none;
+  /* Soft Neumorphism + Ambient Shadows */
+  --shadow-glass: 0 8px 32px rgba(23, 32, 51, 0.06), 0 2px 8px rgba(65, 105, 225, 0.04);
+  --shadow-glass-hover: 0 14px 40px rgba(36, 71, 184, 0.10), 0 4px 12px rgba(23, 32, 51, 0.05);
+  --shadow-neumorph: 6px 6px 16px rgba(23, 32, 51, 0.06), -6px -6px 16px rgba(255, 255, 255, 0.88);
+  --blur-glass: blur(18px) saturate(140%);
 
-  /* Transitions */
-  --transition-fast: 150ms cubic-bezier(0.16, 1, 0.3, 1);
-  --transition-normal: 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  /* Motion */
+  --ease-fluid: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-squash: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --transition-fast: 180ms var(--ease-fluid);
+  --transition-normal: 300ms var(--ease-fluid);
+  --transition-theme: 520ms var(--ease-fluid);
 }
 
 :root[data-theme="dark"] {
-  /* Color Palette — Dark Mode */
-  --bg: #13111C;
-  --surface: #1D1A2B;
-  --surface-2: #272338;
-  --surface-glass: rgba(29, 26, 43, 0.65);
-  --text: #F3F0FF;
-  --text-muted: #B7B2CE;
-  --stroke: #F3F0FF;
+  --bg: #0D1322;
+  --bg-secondary: #111A2C;
+  --bg-gradient: linear-gradient(180deg, #0D1322 0%, #17233D 100%);
+  --ambient-glow: radial-gradient(circle at 18% 12%, rgba(91, 130, 246, 0.14), transparent 46%),
+                  radial-gradient(circle at 86% 80%, rgba(65, 105, 225, 0.10), transparent 44%);
 
-  /* Hard offset shadows in dark mode use light stroke */
-  --shadow-hard: 3px 3px 0 var(--stroke);
-  --shadow-hard-sm: 2px 2px 0 var(--stroke);
-  --shadow-hard-lg: 4px 4px 0 var(--stroke);
+  --glass-bg: rgba(20, 28, 48, 0.78);
+  --glass-bg-elevated: rgba(27, 38, 64, 0.88);
+  --glass-bg-subtle: rgba(17, 26, 44, 0.72);
+  --surface: #141C30;
+  --surface-2: #1B2640;
+  --surface-hover: #223050;
+
+  --border: #253352;
+  --border-strong: #354973;
+  --glass-border: rgba(255, 255, 255, 0.10);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 -1px 0 rgba(0, 0, 0, 0.25);
+
+  --primary: #5B82F6;
+  --primary-deep: #4169E1;
+  --primary-soft: rgba(91, 130, 246, 0.16);
+  --primary-ring: rgba(91, 130, 246, 0.36);
+
+  --text: #EEF3FF;
+  --text-muted: #98A6C4;
+
+  --danger: #F87171;
+  --danger-soft: rgba(248, 113, 113, 0.12);
+  --danger-border: rgba(248, 113, 113, 0.32);
+  --warning: #FBBF24;
+  --warning-soft: rgba(251, 191, 36, 0.14);
+  --success: #34D399;
+  --success-soft: rgba(52, 211, 153, 0.14);
+
+  --shadow-glass: 0 12px 36px rgba(0, 0, 0, 0.36), 0 2px 8px rgba(0, 0, 0, 0.22);
+  --shadow-glass-hover: 0 18px 44px rgba(0, 0, 0, 0.48), 0 4px 14px rgba(91, 130, 246, 0.12);
+  --shadow-neumorph: 6px 6px 18px rgba(0, 0, 0, 0.38), -4px -4px 14px rgba(37, 51, 82, 0.24);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -76,8 +76,8 @@ def create_jwt_token(user_id: str, username: str = "Student", phone: Optional[st
             "iss": "yuvaa_saarthi"
         }
         return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
-    except Exception:
-        return f"dev-token-{user_id}"
+    except Exception as exc:
+        raise RuntimeError(f"Failed to sign JWT token: {exc}") from exc
 
 
 # ---------------------------------------------------------------------------

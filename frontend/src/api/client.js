@@ -105,17 +105,16 @@ export async function pingBackendWarmup(onStatusChange) {
 export const moodApi = {
   checkin: (payload) => apiClient.post('/mood/checkin', payload),
   getWeeklySummary: () => apiClient.get('/mood/weekly-summary'),
-  getHistory: (limit = 30) => apiClient.get(`/mood/history?limit=${limit}`),
+  getHistory: (days = 14) => apiClient.get(`/mood/history?days=${days}`),
 };
 
-export const demoApi = {
-  seedRahul: () => apiClient.post('/demo/seed-rahul'),
-  getScenarios: () => apiClient.get('/demo/scenarios'),
-  loadScenario: (scenario) => apiClient.post('/demo/load-scenario', { scenario }),
+export const usersApi = {
+  getMe: () => apiClient.get('/users/me'),
+  getContacts: () => apiClient.get('/contacts'),
 };
 
 export const settingsApi = {
-  exportData: () => apiClient.post('/settings/export-data'),
+  exportData: () => apiClient.get('/settings/export-data'),
   deleteData: (confirm) => apiClient.post('/settings/delete-data', { confirm_delete: confirm }),
 };
 

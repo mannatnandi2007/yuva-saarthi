@@ -2,33 +2,43 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="apple-touch-icon" href="/icon.svg" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/favicon.png" />
+    <meta property="og:image" content="/logo-light.png" />
+    <meta name="twitter:image" content="/logo-light.png" />
     <link rel="manifest" href="/manifest.json" />
-    <meta id="theme-color-meta" name="theme-color" content="#EEF0FB" />
+    <meta id="theme-color-meta" name="theme-color" content="#FFFFFF" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Yuva Saarthi" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    
-    <!-- SEO Title Tag & Description -->
-    <title>Yuva Saarthi — Youth Mental Well-being Companion</title>
-    <meta name="description" content="A warm, confidential mental well-being companion designed specifically for Indian youth. Talk freely, express your emotions, and feel supported 24/7." />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 
-    <!-- Synchronous theme loader before first paint to eliminate flash of light/dark -->
+    <title>Yuva Saarthi — Youth Mental Wellness Companion</title>
+    <meta name="description" content="A safe space to talk, understand what you're feeling, and figure out your next step." />
+
+    <!-- Montserrat Typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Synchronous theme loader before first paint -->
     <script>
       (function() {
         try {
-          var saved = localStorage.getItem('yuva_theme') || 'system';
-          var isDark = saved === 'dark' || (saved === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          var saved = localStorage.getItem('yuva_theme');
+          var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var isDark = saved ? saved === 'dark' : prefersDark;
           if (isDark) {
             document.documentElement.setAttribute('data-theme', 'dark');
             var meta = document.getElementById('theme-color-meta');
-            if (meta) meta.setAttribute('content', '#13111C');
+            if (meta) meta.setAttribute('content', '#0D1322');
           } else {
             document.documentElement.removeAttribute('data-theme');
             var meta = document.getElementById('theme-color-meta');
-            if (meta) meta.setAttribute('content', '#EEF0FB');
+            if (meta) meta.setAttribute('content', '#FFFFFF');
           }
         } catch (e) {}
       })();

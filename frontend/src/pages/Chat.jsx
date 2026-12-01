@@ -1,509 +1,399 @@
 /**
- * Yuva Saarthi — Chat Page
- * Phase 6 Rebuild: Clean component architecture with responsive Yusa glass stage layout.
- * Desktop: Sidebar (280px) | Chat Stream (scrolls behind) | Yusa Stage (320px glass blur)
- * Mobile: Drawer Sidebar | Centered Yusa Stage (glass blur) | Chat Stream | Fixed Composer
- * Strict design system: Flat pastel fills, solid strokes, zero gradients.
+ * Yuva Saarthi — Central Liquid Glass Conversation Interface
+ * Supports English & Hinglish, animated typing indicator, contextual next steps,
+ * and a clear, non-distorted Crisis & Safety UI when high risk is detected.
  */
 
-import React, { useState, useEffect } from 'react';
-import { Menu, Shield, Users, Sparkles, AlertCircle } from 'lucide-react';
-import useSessions from '../hooks/useSessions';
-import useChat from '../hooks/useChat';
-import useTheme from '../hooks/useTheme';
-import YusaCompanion from '../components/YusaCompanion';
-import MoodPill from '../components/chat/MoodPill';
-import SafetyBanner from '../components/chat/SafetyBanner';
-import MessageList from '../components/chat/MessageList';
-import Composer from '../components/chat/Composer';
-import SessionSidebar from '../components/chat/SessionSidebar';
-import ContactsDrawer from '../components/ContactsDrawer';
-import PolicyModal from '../components/PolicyModal';
-import apiClient from '../api/client';
+import React, { useState, useEffect, useRef } from 'react';
+import { Send, AlertTriangle, Phone, RotateCcw, Plus, CheckCircle2 } from 'lucide-react';
+import useChat from '../hooks/useChat.js';
 
-export default function Chat({ onNavigate }) {
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [isContactsOpen, setIsContactsOpen] = useState(false);
-  const [isPolicyOpen, setIsPolicyOpen] = useState(false);
-  const [isSeedingRahul, setIsSeedingRahul] = useState(false);
-  const [contacts, setContacts] = useState([]);
-  const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
-  const [isDesktop, setIsDesktop] = useState(
-    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
-  );
+const STARTER_PROMPTS = [
+  "I'm stressed because my exams are approaching.",
+  'Yaar mujhe bahut anxiety ho rahi hai, kuch samajh nahi aa raha.',
+  "I've been feeling lonely lately and don't know who to talk to.",
+];
 
-  const handleSeedRahul = async () => {
-    setIsSeedingRahul(true);
-    try {
-      const res = await apiClient.post('/demo/seed-rahul');
-      if (fetchSessions) await fetchSessions();
-      if (res.data?.session_id) {
-        selectSession(res.data.session_id);
-      }
-    } catch (err) {
-      console.error('Failed to seed Rahul:', err);
-    } finally {
-      setIsSeedingRahul(false);
-    }
-  };
+const VERIFIED_HELPLINES = [
+  { name: 'Tele-MANAS (24/7)', number: '14416' },
+  { name: 'KIRAN Mental Health', number: '1800-599-0019' },
+  { name: 'Childline India', number: '1098' },
+  { name: 'Emergency', number: '112' },
+];
 
-  const {
-    sessions,
-    groupedSessions,
-    currentSessionId,
-    setCurrentSessionId,
-    fetchSessions,
-    selectSession,
-    startNewChat,
-    deleteSession,
-    bulkDeleteSessions,
-  } = useSessions();
-
+export default function Chat({
+  currentSessionId,
+  onSessionCreated,
+  onSessionsRefresh,
+  onNewChat,
+  onLatestNextSteps,
+}) {
   const {
     messages,
-    currentMood,
-    isLoadingMessages,
+    sendMessage,
     isSending,
+    isLoadingMessages,
     error,
     degraded,
     activeHelplines,
-    sendMessage,
   } = useChat({
     currentSessionId,
-    onSessionCreated: (newId) => setCurrentSessionId(newId),
-    onSessionsRefresh: fetchSessions,
+    onSessionCreated,
+    onSessionsRefresh,
   });
 
-  // Track window resizing and mobile virtual keyboard
-  useEffect(() => {
-    const handleResize = () => {
-      setIsDesktop(window.innerWidth >= 1024);
-    };
-    window.addEventListener('resize', handleResize);
+  const [input, setInput] = useState('');
+  const [lastSubmitted, setLastSubmitted] = useState('');
+  const bottomRef = useRef(null);
 
-    // Visual viewport listener for mobile virtual keyboard
-    if (window.visualViewport) {
-      const handleVisualResize = () => {
-        const heightDiff = window.innerHeight - window.visualViewport.height;
-        setIsKeyboardOpen(heightDiff > 140);
-      };
-      window.visualViewport.addEventListener('resize', handleVisualResize);
-      return () => {
-        window.removeEventListener('resize', handleResize);
-        window.visualViewport.removeEventListener('resize', handleVisualResize);
-      };
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, isSending]);
+
+  useEffect(() => {
+    const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant');
+    if (lastAssistant?.forward_plan?.length && onLatestNextSteps) {
+      onLatestNextSteps(lastAssistant.forward_plan);
     }
+  }, [messages, onLatestNextSteps]);
 
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
+  const handleSend = async (textToSend) => {
+    const text = (textToSend ?? input).trim();
+    if (!text || isSending) return;
+    setLastSubmitted(text);
+    if (textToSend === undefined) setInput('');
+    await sendMessage(text);
+  };
 
-  // Fetch emergency contacts for the user
-  useEffect(() => {
-    apiClient
-      .get('/contacts')
-      .then((res) => {
-        const list = Array.isArray(res.data) ? res.data : (res.data?.contacts || []);
-        setContacts(list);
-      })
-      .catch((err) => {
-        // Non-fatal if contacts cannot be fetched
-      });
-  }, []);
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSend();
+    }
+  };
+
+  const helplinesToShow = activeHelplines && activeHelplines.length > 0 ? VERIFIED_HELPLINES : null;
 
   return (
     <div
-      className="chat-page-root"
+      className="fluid-enter"
       style={{
         display: 'flex',
-        width: '100vw',
-        height: '100dvh',
-        backgroundColor: 'var(--bg)',
-        color: 'var(--text)',
-        fontFamily: 'var(--font-body)',
-        overflow: 'hidden',
-        position: 'relative',
+        flexDirection: 'column',
+        height: 'calc(100dvh - 76px)',
+        maxWidth: '880px',
+        width: '100%',
+        margin: '0 auto',
+        padding: '0 16px',
       }}
     >
-      {/* Sidebar: Left 280px on desktop; slide-out drawer on mobile/tablet */}
-      <SessionSidebar
-        sessions={sessions}
-        groupedSessions={groupedSessions}
-        currentSessionId={currentSessionId}
-        onSelectSession={selectSession}
-        onNewChat={startNewChat}
-        onDeleteSession={deleteSession}
-        onBulkDelete={bulkDeleteSessions}
-        onOpenContacts={() => setIsContactsOpen(true)}
-        isOpen={isSidebarOpen}
-        onClose={() => setIsSidebarOpen(false)}
-        className={isDesktop ? 'sidebar-desktop' : `sidebar-drawer ${isSidebarOpen ? 'open' : ''}`}
-      />
+      {/* Crisis & Safety UI — Solid, clear, non-distorted, immediate tel: links */}
+      {helplinesToShow && (
+        <div
+          role="alert"
+          style={{
+            marginTop: '10px',
+            padding: '16px 18px',
+            borderRadius: 'var(--radius-md)',
+            background: 'var(--surface)',
+            border: '2px solid var(--danger)',
+            boxShadow: 'var(--shadow-glass)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '10px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--danger)', fontWeight: 700, fontSize: '0.95rem' }}>
+            <AlertTriangle size={18} />
+            <span>Immediate Safety Support — Human help is available right now</span>
+          </div>
+          <p style={{ fontSize: '0.86rem', color: 'var(--text-muted)' }}>
+            If you are in immediate danger or feeling unable to stay safe, please call one of these free, confidential Indian helplines directly:
+          </p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+            {helplinesToShow.map((h) => (
+              <a
+                key={h.number}
+                href={`tel:${h.number}`}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '8px 14px',
+                  borderRadius: 'var(--radius-pill)',
+                  background: 'var(--danger-soft)',
+                  border: '1px solid var(--danger-border)',
+                  color: 'var(--text)',
+                  textDecoration: 'none',
+                  fontSize: '0.84rem',
+                  fontWeight: 700,
+                }}
+              >
+                <Phone size={13} color="var(--danger)" />
+                <span>{h.name}: {h.number}</span>
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
 
-      {/* Main Chat Container */}
+      {degraded && (
+        <div
+          className="glass-subtle"
+          style={{
+            marginTop: '10px',
+            padding: '9px 14px',
+            background: 'var(--warning-soft)',
+            fontSize: '0.83rem',
+          }}
+        >
+          AI connection was temporarily degraded. Responses may be limited right now.
+        </div>
+      )}
+
+      {/* Messages Area */}
       <div
-        className="chat-main-container"
         style={{
           flex: 1,
+          overflowY: 'auto',
+          padding: '20px 4px',
           display: 'flex',
           flexDirection: 'column',
-          height: '100%',
-          position: 'relative',
-          overflow: 'hidden',
-          backgroundColor: 'var(--bg)',
+          gap: '14px',
         }}
       >
-        {/* Top Navbar */}
-        <header
-          style={{
-            height: '60px',
-            padding: '0 16px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            borderBottom: 'var(--border-width) solid var(--stroke)',
-            backgroundColor: 'var(--surface)',
-            zIndex: 30,
-            flexShrink: 0,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            {!isDesktop && (
-              <button
-                type="button"
-                onClick={() => setIsSidebarOpen(true)}
-                aria-label="Open conversation history"
-                style={{
-                  width: '38px',
-                  height: '38px',
-                  borderRadius: 'var(--radius-pill)',
-                  border: 'var(--border-width) solid var(--stroke)',
-                  backgroundColor: 'var(--surface-2)',
-                  color: 'var(--text)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer',
-                  boxShadow: 'var(--shadow-hard-sm)',
-                }}
-              >
-                <Menu size={18} strokeWidth={2.5} />
-              </button>
-            )}
-
-            <div>
-              <h1
-                style={{
-                  margin: 0,
-                  fontSize: '18px',
-                  fontWeight: 800,
-                  fontFamily: 'var(--font-heading)',
-                  color: 'var(--text)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                }}
-              >
-                <span>Yuva Saarthi</span>
-              </h1>
-              <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 500 }}>
-                Safe & Confidential Companion
-              </span>
-            </div>
+        {isLoadingMessages ? (
+          <div style={{ color: 'var(--text-muted)', textAlign: 'center', padding: '40px 0', fontSize: '0.9rem' }}>
+            Loading conversation...
           </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            {/* Rahul Demo Button */}
-            <button
-              type="button"
-              onClick={handleSeedRahul}
-              disabled={isSeedingRahul}
-              title="Seed and load Rahul scenario (Breakup / Lonely / Lowest Mood)"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '5px',
-                padding: '6px 12px',
-                borderRadius: 'var(--radius-pill)',
-                border: '1.5px solid var(--stroke)',
-                backgroundColor: 'var(--butter, #FFE699)',
-                color: '#16131F',
-                fontSize: '12px',
-                fontWeight: 800,
-                cursor: 'pointer',
-                boxShadow: 'var(--shadow-hard-sm)',
-              }}
-            >
-              <span>⚡</span>
-              <span>{isSeedingRahul ? 'Seeding...' : 'Demo: Rahul Breakup'}</span>
-            </button>
-
-            {/* Dashboard Link */}
-            {onNavigate && (
-              <button
-                type="button"
-                onClick={() => onNavigate('dashboard')}
-                title="Mood Dashboard"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '6px 12px',
-                  borderRadius: 'var(--radius-pill)',
-                  border: '1.5px solid var(--stroke)',
-                  backgroundColor: 'var(--mint, #B8F2E6)',
-                  color: '#16131F',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  boxShadow: 'var(--shadow-hard-sm)',
-                }}
-              >
-                <span>📊</span>
-                <span className="hide-on-mobile">Dashboard</span>
-              </button>
-            )}
-
-            {/* Resources Link */}
-            {onNavigate && (
-              <button
-                type="button"
-                onClick={() => onNavigate('resources')}
-                title="Mental Health Resources & Helplines"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '6px 12px',
-                  borderRadius: 'var(--radius-pill)',
-                  border: '1.5px solid var(--stroke)',
-                  backgroundColor: 'var(--surface-2)',
-                  color: 'var(--text)',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  boxShadow: 'var(--shadow-hard-sm)',
-                }}
-              >
-                <span>🌱</span>
-                <span className="hide-on-mobile">Resources</span>
-              </button>
-            )}
-
-            {/* Settings Link */}
-            {onNavigate && (
-              <button
-                type="button"
-                onClick={() => onNavigate('settings')}
-                title="Privacy & DPDP Settings"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '6px 12px',
-                  borderRadius: 'var(--radius-pill)',
-                  border: '1.5px solid var(--stroke)',
-                  backgroundColor: 'var(--surface-2)',
-                  color: 'var(--text)',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  boxShadow: 'var(--shadow-hard-sm)',
-                }}
-              >
-                <span>⚙️</span>
-                <span className="hide-on-mobile">Settings</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setIsPolicyOpen(true)}
-              title="Safety Charter"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '6px 12px',
-                borderRadius: 'var(--radius-pill)',
-                border: 'var(--border-width) solid var(--stroke)',
-                backgroundColor: 'var(--surface-2)',
-                color: 'var(--text)',
-                fontSize: '12px',
-                fontWeight: 600,
-                cursor: 'pointer',
-                boxShadow: 'var(--shadow-hard-sm)',
-              }}
-            >
-              <Shield size={14} strokeWidth={2.5} />
-              <span className="hide-on-mobile">Safety Charter</span>
-            </button>
-          </div>
-        </header>
-
-        {/* Emergency helpline banner if active */}
-        {activeHelplines && activeHelplines.length > 0 && (
-          <SafetyBanner helplines={activeHelplines} />
-        )}
-
-        {/* Chat Stream & Yusa Stage Area */}
-        <div
-          className="chat-body-layout"
-          style={{
-            flex: 1,
-            display: 'flex',
-            position: 'relative',
-            overflow: 'hidden',
-          }}
-        >
-          {/* Scrollable Message List (Messages scroll behind Yusa stage) */}
+        ) : messages.length === 0 ? (
           <div
-            className="chat-messages-container"
+            className="glass-panel"
             style={{
-              flex: 1,
-              display: 'flex',
-              flexDirection: 'column',
-              position: 'relative',
-              overflow: 'hidden',
-              height: '100%',
+              margin: 'auto',
+              maxWidth: '560px',
+              textAlign: 'center',
+              padding: '32px 24px',
             }}
           >
-            {/* Mobile / Tablet Centered Floating Yusa Glass Stage */}
-            {!isDesktop && (
-              <div
-                className={`mobile-yusa-glass-stage ${isKeyboardOpen ? 'keyboard-compact' : ''}`}
-                style={{
-                  position: 'sticky',
-                  top: '12px',
-                  alignSelf: 'center',
-                  zIndex: 15,
-                  margin: '8px auto',
-                  padding: isKeyboardOpen ? '4px 12px' : '10px 16px',
-                  backgroundColor: 'var(--surface-glass)',
-                  backdropFilter: 'blur(14px)',
-                  WebkitBackdropFilter: 'blur(14px)',
-                  border: 'var(--border-width) solid var(--stroke)',
-                  borderRadius: 'var(--radius-lg)',
-                  boxShadow: 'var(--shadow-hard)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '12px',
-                  pointerEvents: 'auto',
-                  transition: 'all var(--transition-normal)',
-                }}
-              >
-                <YusaCompanion
-                  mood={currentMood}
-                  size={isKeyboardOpen ? 48 : 90}
-                  showBubble={!isKeyboardOpen}
-                />
-                {!isKeyboardOpen && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                    <span style={{ fontSize: '13px', fontWeight: 700, fontFamily: 'var(--font-heading)' }}>
-                      Yusa Companion
-                    </span>
-                    <MoodPill mood={currentMood} />
-                  </div>
-                )}
-              </div>
-            )}
-
-            <MessageList
-              messages={messages}
-              isLoading={isLoadingMessages}
-              isSending={isSending}
-              degraded={degraded}
-              onQuickPrompt={(prompt) => sendMessage(prompt)}
-            />
-
-            <Composer
-              onSend={sendMessage}
-              disabled={isSending}
-            />
-          </div>
-
-          {/* Desktop Right Yusa Stage (320px fixed, glass blur backdrop) */}
-          {isDesktop && (
-            <aside
-              className="desktop-yusa-stage"
-              style={{
-                width: '320px',
-                height: '100%',
-                backgroundColor: 'var(--surface-glass)',
-                backdropFilter: 'blur(14px)',
-                WebkitBackdropFilter: 'blur(14px)',
-                borderLeft: 'var(--border-width) solid var(--stroke)',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                padding: '24px',
-                zIndex: 15,
-                flexShrink: 0,
-                position: 'relative',
-              }}
-            >
-              <div
-                style={{
-                  position: 'absolute',
-                  top: '20px',
-                  textAlign: 'center',
-                }}
-              >
-                <span
+            <h2 style={{ fontSize: '1.5rem', marginBottom: '10px' }}>
+              What&apos;s on your mind today?
+            </h2>
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.92rem', marginBottom: '22px' }}>
+              Write in English or Hinglish. Take your time—there&apos;s no rush and no judgment.
+            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {STARTER_PROMPTS.map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  onClick={() => handleSend(prompt)}
+                  className="glass-subtle"
                   style={{
-                    fontSize: '12px',
-                    fontWeight: 700,
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.08em',
-                    color: 'var(--text-muted)',
+                    padding: '12px 16px',
+                    textAlign: 'left',
+                    fontSize: '0.88rem',
+                    fontWeight: 500,
                   }}
                 >
-                  Your Emotional Companion
-                </span>
-              </div>
-
-              <div style={{ margin: 'auto 0', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '14px' }}>
-                <YusaCompanion
-                  mood={currentMood}
-                  size={210}
-                  showBubble={true}
-                />
-                <MoodPill mood={currentMood} />
-              </div>
-
+                  {prompt}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          messages.map((msg) => {
+            const isUser = msg.role === 'user';
+            return (
               <div
+                key={msg.id}
+                className="bubble-enter"
                 style={{
-                  padding: '12px 16px',
-                  backgroundColor: 'var(--surface)',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1.5px solid var(--stroke)',
-                  boxShadow: 'var(--shadow-hard-sm)',
-                  fontSize: '12px',
-                  textAlign: 'center',
-                  color: 'var(--text-muted)',
-                  lineHeight: 1.4,
-                  maxWidth: '260px',
-                  marginTop: 'auto',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: isUser ? 'flex-end' : 'flex-start',
                 }}
               >
-                Yusa’s mood gently mirrors and supports you throughout your chat.
+                <div
+                  className={isUser ? '' : 'glass-card'}
+                  style={{
+                    maxWidth: 'min(82%, 640px)',
+                    padding: '13px 17px',
+                    borderRadius: isUser ? '20px 20px 6px 20px' : '20px 20px 20px 6px',
+                    background: isUser
+                      ? 'linear-gradient(135deg, var(--primary) 0%, var(--primary-deep) 100%)'
+                      : undefined,
+                    color: isUser ? '#FFFFFF' : 'var(--text)',
+                    boxShadow: isUser ? '0 8px 22px rgba(65, 105, 225, 0.24)' : undefined,
+                    fontSize: '0.94rem',
+                    lineHeight: 1.62,
+                    whiteSpace: 'pre-wrap',
+                  }}
+                >
+                  {msg.content}
+
+                  {!isUser && msg.confirmation_question && (
+                    <div
+                      style={{
+                        marginTop: '10px',
+                        paddingTop: '10px',
+                        borderTop: '1px solid var(--border)',
+                        fontSize: '0.86rem',
+                        color: 'var(--text-muted)',
+                      }}
+                    >
+                      {msg.confirmation_question}
+                    </div>
+                  )}
+
+                  {!isUser && msg.forward_plan && msg.forward_plan.length > 0 && (
+                    <div
+                      className="glass-subtle"
+                      style={{
+                        marginTop: '10px',
+                        padding: '10px 12px',
+                        fontSize: '0.83rem',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 700, color: 'var(--primary)', marginBottom: '6px' }}>
+                        <CheckCircle2 size={14} />
+                        <span>Small next steps</span>
+                      </div>
+                      <ul style={{ paddingLeft: '16px', display: 'flex', flexDirection: 'column', gap: '4px', color: 'var(--text-muted)' }}>
+                        {msg.forward_plan.map((step, i) => (
+                          <li key={i}>{step}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {!isUser && msg.referral?.resource_name && msg.referral?.tier !== 'self_help' && (
+                    <div
+                      className="glass-subtle"
+                      style={{
+                        marginTop: '10px',
+                        padding: '9px 12px',
+                        fontSize: '0.82rem',
+                        color: 'var(--text-muted)',
+                      }}
+                    >
+                      <strong style={{ color: 'var(--text)' }}>{msg.referral.resource_name}</strong>
+                      {msg.referral.contact ? ` · ${msg.referral.contact}` : ''}
+                    </div>
+                  )}
+                </div>
               </div>
-            </aside>
-          )}
-        </div>
+            );
+          })
+        )}
+
+        {isSending && (
+          <div
+            className="glass-card"
+            style={{
+              alignSelf: 'flex-start',
+              padding: '12px 16px',
+              borderRadius: '18px 18px 18px 6px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+            }}
+            aria-label="Assistant is typing"
+          >
+            <span className="typing-dot" />
+            <span className="typing-dot" />
+            <span className="typing-dot" />
+          </div>
+        )}
+
+        {error && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              padding: '10px 14px',
+              borderRadius: 'var(--radius-sm)',
+              background: 'var(--danger-soft)',
+              border: '1px solid var(--danger-border)',
+              fontSize: '0.85rem',
+            }}
+          >
+            <span>{error}</span>
+            {lastSubmitted && (
+              <button
+                type="button"
+                onClick={() => handleSend(lastSubmitted)}
+                className="btn-glass"
+                style={{ padding: '6px 10px', fontSize: '0.8rem' }}
+              >
+                <RotateCcw size={13} />
+                <span>Retry</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        <div ref={bottomRef} />
       </div>
 
-      {/* Drawers and Modals */}
-      <ContactsDrawer
-        isOpen={isContactsOpen}
-        onClose={() => setIsContactsOpen(false)}
-        contacts={contacts}
-      />
+      {/* Floating Glass Input */}
+      <div style={{ padding: '8px 0 16px' }}>
+        <div
+          className="glass-panel"
+          style={{
+            display: 'flex',
+            alignItems: 'flex-end',
+            gap: '8px',
+            padding: '8px 10px',
+            borderRadius: 'var(--radius-lg)',
+          }}
+        >
+          <button
+            type="button"
+            onClick={onNewChat}
+            title="New conversation"
+            aria-label="New conversation"
+            className="btn-glass"
+            style={{ padding: '9px', borderRadius: '12px', flexShrink: 0 }}
+          >
+            <Plus size={17} />
+          </button>
 
-      <PolicyModal
-        isOpen={isPolicyOpen}
-        onClose={() => setIsPolicyOpen(false)}
-      />
+          <textarea
+            rows={1}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={handleKeyDown}
+            disabled={isSending}
+            placeholder="Share what's on your mind... (Enter to send, Shift+Enter for new line)"
+            style={{
+              flex: 1,
+              resize: 'none',
+              border: 'none',
+              background: 'transparent',
+              outline: 'none',
+              fontSize: '0.94rem',
+              lineHeight: 1.45,
+              padding: '7px 4px',
+              maxHeight: '140px',
+            }}
+          />
+
+          <button
+            type="button"
+            onClick={() => handleSend()}
+            disabled={isSending || !input.trim()}
+            aria-label="Send message"
+            className="btn-primary"
+            style={{ padding: '9px 16px', borderRadius: '12px', flexShrink: 0 }}
+          >
+            <Send size={15} />
+            <span>Send</span>
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

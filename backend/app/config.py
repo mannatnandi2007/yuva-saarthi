@@ -7,8 +7,11 @@ from typing import Optional
 import warnings
 warnings.filterwarnings("ignore", message=".*unauthenticated requests to the HF Hub.*")
 
+from pathlib import Path
 from dotenv import load_dotenv
-load_dotenv()
+
+_BACKEND_ENV = Path(__file__).resolve().parent.parent / ".env"
+load_dotenv(_BACKEND_ENV)
 
 class Settings(BaseSettings):
     # Supabase Setup
@@ -21,7 +24,7 @@ class Settings(BaseSettings):
     groq_api_key: Optional[str] = None
 
     # LLM Model Configuration (Phase 2)
-    gemini_model: str = "gemini-3.8-flash"
+    gemini_model: str = "gemini-2.5-flash"
     gemini_fallback_model: str = "gemini-2.5-flash"
     groq_model: str = "qwen/qwen3.8-27b"
 
@@ -48,8 +51,8 @@ class Settings(BaseSettings):
     # Dev Bypass
     dev_bypass_auth: bool = False
 
-    # Demo Routes Gating (active by default for presentations & testing)
-    enable_demo_routes: bool = True
+    # Demo Routes Gating (disabled by default in production MVP)
+    enable_demo_routes: bool = False
 
     # Phase 5: Multi-Channel Notification Settings
     notify_channels: str = ""  # Comma-separated: sms_fast2sms,telegram,email
@@ -89,7 +92,7 @@ class Settings(BaseSettings):
 
     # Settings configurations to read from .env if present
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=str(_BACKEND_ENV),
         env_file_encoding="utf-8",
         extra="ignore"
     )

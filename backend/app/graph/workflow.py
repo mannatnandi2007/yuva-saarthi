@@ -108,11 +108,11 @@ async def run_yuva_graph(initial_state: YuvaSaarthiState) -> YuvaSaarthiState:
     config = {"configurable": {"thread_id": str(session_id)}}
 
     try:
-        final_state = graph.invoke(initial_state, config)
+        final_state = await graph.ainvoke(initial_state, config)
         return final_state
     except Exception as e:
         logger.error("[LANGGRAPH EXECUTION ERROR] %s", e, exc_info=True)
-        # Fallback to local offline node execution if invoke has an issue
+        # Fallback to local node execution if ainvoke has an issue
         final_state = initial_state.copy()
         step1 = crisis_guard_node(initial_state)
         final_state.update(step1)
@@ -125,6 +125,6 @@ async def run_yuva_graph(initial_state: YuvaSaarthiState) -> YuvaSaarthiState:
             final_state.update(rag_retrieval_node(final_state))
             final_state.update(assessment_dialogue_node(final_state))
             final_state.update(referral_router_node(final_state))
-            final_state.update(response_composer_node(final_state))
+            final_state.update(await response_composer_node(final_state))
             final_state.update(memory_writer_node(final_state))
         return final_state

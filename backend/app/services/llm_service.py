@@ -235,10 +235,10 @@ async def _call_gemini_turn(
         return None
 
     client = await get_http_client()
-    models = [
+    models = list(dict.fromkeys([
         settings.gemini_model,
         settings.gemini_fallback_model,
-    ]
+    ]))
 
     # Convert turns to Gemini contents format
     contents: List[Dict[str, Any]] = []
@@ -485,6 +485,7 @@ class AIResponse:
     mood: str = "normal"
     mood_confidence: float = 0.8
     degraded: bool = False
+    provider: str = "local_fallback"
 
 
 # ---------------------------------------------------------------------------
@@ -497,6 +498,8 @@ async def get_ai_response(
     user_id: str,
     rolling_summary: Optional[str] = None,
     turns: Optional[List[Dict[str, str]]] = None,
+    rag_context_override: Optional[str] = None,
+    clinical_context: Optional[str] = None,
 ) -> AIResponse:
     """
     Main entry point called by chat_service.py for each conversation turn.
@@ -549,11 +552,13 @@ async def get_ai_response(
 
     # 3. Assemble full system prompt with RAG grounding and rolling summary
     active_summary = rolling_summary or get_session_summary(session_id)
-    rag_guidelines = build_rag_prompt_context(user_message)
+    rag_guidelines = rag_context_override if rag_context_override is not None else build_rag_prompt_context(user_message)
 
     full_system = YUVA_COMPANION_SYSTEM_PROMPT
     if active_summary:
         full_system += f"\n\nPRIOR SESSION SUMMARY (Context memory):\n{active_summary}"
+    if clinical_context:
+        full_system += f"\n\nCLINICAL ASSESSMENT CONTEXT:\n{clinical_context}"
     if rag_guidelines:
         full_system += f"\n\nCLINICAL GROUNDING GUIDELINES:\n{rag_guidelines}"
 
@@ -619,6 +624,7 @@ async def get_ai_response(
             mood=structured_turn.mood,
             mood_confidence=structured_turn.mood_confidence,
             degraded=False,
+            provider=get_last_request_provider(),
         )
 
     # 6. Honest Offline / Degraded Fallback

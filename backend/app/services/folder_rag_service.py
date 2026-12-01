@@ -255,9 +255,6 @@ def scan_and_chunk_folder(
         if os.path.exists(RAG_DOCS_DIR):
             search_dirs.append(RAG_DOCS_DIR)
 
-        if os.path.exists(DOCS_DIR):
-            search_dirs.append(DOCS_DIR)
-
     all_chunks = []
     seen_files = set()
 
@@ -373,7 +370,10 @@ def _get_minilm_model():
             MODEL_NAME
         )
 
-        _MINILM_MODEL = SentenceTransformer(MODEL_NAME)
+        try:
+            _MINILM_MODEL = SentenceTransformer(MODEL_NAME, local_files_only=True)
+        except Exception:
+            _MINILM_MODEL = SentenceTransformer(MODEL_NAME)
 
         logger.info(
             "[MINILM] Model loaded successfully."
@@ -755,17 +755,19 @@ def search_folder_rag(
                 scores
             )[::-1][:limit]
 
+            min_score = 0.25
             results = []
 
             for idx in top_indices:
+                score = float(scores[idx])
+                if score < min_score:
+                    continue
 
                 chunk = dict(
                     _CHUNK_CACHE[idx]
                 )
 
-                chunk["score"] = float(
-                    scores[idx]
-                )
+                chunk["score"] = score
 
                 results.append(chunk)
 

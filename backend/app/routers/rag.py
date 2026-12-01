@@ -3,11 +3,12 @@
 #
 # BUG-002 FIX: /ingest now actually writes to the rag_documents table in Supabase.
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from typing import List
 import logging
 
+from app.dependencies import get_current_user, AuthenticatedUser
 from app.supabase_client import supabase
 from app.services.rag_service import retrieve_relevant_guidelines
 
@@ -29,7 +30,10 @@ class RetrievalQuery(BaseModel):
 
 
 @router.post("/ingest", status_code=status.HTTP_201_CREATED)
-async def ingest_document(payload: DocumentIngestPayload):
+async def ingest_document(
+    payload: DocumentIngestPayload,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
     """
     Ingest a document chunk with its vector embedding into rag_documents table.
     Inserts into Supabase rag_documents table with pgvector embedding.
@@ -127,7 +131,7 @@ async def list_rag_files():
 
 
 @router.post("/scan", status_code=status.HTTP_200_OK)
-async def rescan_rag_files():
+async def rescan_rag_files(current_user: AuthenticatedUser = Depends(get_current_user)):
     """
     Re-scan the docs folder and refresh the chunk/embedding cache.
     Call this whenever you drop new .txt, .md, or .docx files into docs/rag_documents/.

@@ -158,7 +158,8 @@ export function useChat({ currentSessionId, onSessionCreated, onSessionsRefresh 
 
         const data = res.data;
         const replyText = data.reply || data.response || "I'm right here with you.";
-        const rawMood = data.mood || data.risk_classification?.category || (data.severity === 'high' ? 'distressed' : null);
+        const severity = data.risk_classification?.severity || data.severity || 'none';
+        const rawMood = data.mood || data.risk_classification?.category || (severity === 'high' ? 'distressed' : null);
         const resolvedMood = normalizeMood(rawMood, trimmed);
         const confidence = data.mood_confidence ?? 1.0;
 
@@ -172,7 +173,7 @@ export function useChat({ currentSessionId, onSessionCreated, onSessionsRefresh 
         // Check safety helplines
         if (data.helplines && Array.isArray(data.helplines) && data.helplines.length > 0) {
           setActiveHelplines(data.helplines);
-        } else if (data.severity === 'high' || data.severity === 'medium') {
+        } else if (severity === 'high' || severity === 'medium') {
           setActiveHelplines([
             { name: 'Tele-MANAS (24/7 Toll-Free)', number: '14416' },
             { name: 'KIRAN Mental Health', number: '1800-599-0019' },

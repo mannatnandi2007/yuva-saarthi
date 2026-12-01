@@ -274,34 +274,37 @@ def delete_session(session_id: str, user_id: str) -> bool:
     Delete a specific session and its associated messages for user_id.
     Called by DELETE /sessions/{session_id}.
     """
-    # 1. Clean in-memory caches
     from app.services.summary_service import _IN_MEMORY_SUMMARIES
+
+    if str(session_id).startswith("local-") or session_id in ("default-session", "default"):
+        _IN_MEMORY_SUMMARIES.pop(session_id, None)
+        _IN_MEMORY_SESSIONS.pop(session_id, None)
+        _IN_MEMORY_MESSAGES.pop(session_id, None)
+        return True
+
+    # 1. Validate ownership before deleting
+    validate_session_ownership(session_id, user_id)
+
+    # 2. Clean in-memory caches
     _IN_MEMORY_SUMMARIES.pop(session_id, None)
     _IN_MEMORY_SESSIONS.pop(session_id, None)
     _IN_MEMORY_MESSAGES.pop(session_id, None)
 
-    if str(session_id).startswith("local-") or session_id in ("default-session", "default"):
+    if not is_supabase_configured():
         return True
 
-    # 2. Validate ownership & delete
-    validate_session_ownership(session_id, user_id)
     try:
-        # Delete messages first
         try:
             supabase.table("messages").delete().eq("session_id", session_id).execute()
         except Exception as me:
             logger.debug("Could not delete messages for session %s: %s", session_id, me)
 
-        # Delete session
-        res = supabase.table("sessions").delete().eq("id", session_id).eq("user_id", user_id).execute()
+        supabase.table("sessions").delete().eq("id", session_id).eq("user_id", user_id).execute()
         logger.info("[DELETE] Session %s deleted for user %s", session_id, user_id)
         return True
     except Exception as e:
-        logger.error("Error deleting session %s: %s", session_id, e)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Could not delete session: {e}",
-        )
+        logger.warning("Supabase delete_session failed for %s (%s); local state cleared.", session_id, e)
+        return True
 
 
 def delete_all_sessions(user_id: str) -> int:
@@ -310,9 +313,17 @@ def delete_all_sessions(user_id: str) -> int:
     Called by DELETE /sessions.
     """
     from app.services.summary_service import _IN_MEMORY_SUMMARIES
-    _IN_MEMORY_SUMMARIES.clear()
-    _IN_MEMORY_SESSIONS.clear()
-    _IN_MEMORY_MESSAGES.clear()
+    user_sids = [
+        sid for sid, s in list(_IN_MEMORY_SESSIONS.items())
+        if str(s.get("user_id")) == str(user_id)
+    ]
+    for sid in user_sids:
+        _IN_MEMORY_SESSIONS.pop(sid, None)
+        _IN_MEMORY_MESSAGES.pop(sid, None)
+        _IN_MEMORY_SUMMARIES.pop(sid, None)
+
+    if not is_supabase_configured():
+        return len(user_sids)
 
     try:
         # Fetch user's session IDs

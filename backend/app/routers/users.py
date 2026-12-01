@@ -10,8 +10,9 @@ from fastapi import APIRouter, HTTPException, Depends, status
 from typing import List
 
 from app.dependencies import get_current_user, AuthenticatedUser
-from app.supabase_client import supabase
+from app.supabase_client import supabase, is_supabase_configured
 from app.schemas import UserProfile, ContactResponse
+from datetime import datetime, timezone
 
 logger = logging.getLogger(__name__)
 
@@ -36,21 +37,31 @@ def get_my_profile(
     Returns 404 if the user exists in Supabase Auth but has not completed
     onboarding (i.e., no row in the users table yet).
     """
-    try:
-        result = (
-            supabase.table("users")
-            .select("id, phone, age_band, created_at")
-            .eq("id", current_user.user_id)
-            .single()
-            .execute()
-        )
-        user_data = result.data
-    except Exception as e:
-        logger.error("get_my_profile DB error for user %s: %s", current_user.user_id, e)
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User profile not found. Complete onboarding first.",
-        )
+    user_data = None
+    if is_supabase_configured():
+        try:
+            result = (
+                supabase.table("users")
+                .select("id, phone, age_band, created_at")
+                .eq("id", current_user.user_id)
+                .single()
+                .execute()
+            )
+            user_data = result.data
+        except Exception as e:
+            logger.error("get_my_profile DB error for user %s: %s", current_user.user_id, e)
+
+    if not user_data:
+        from app.routers.auth import _SESSION_CACHE
+        for cached in _SESSION_CACHE.values():
+            if str(cached.get("id")) == str(current_user.user_id):
+                user_data = {
+                    "id": str(cached["id"]),
+                    "phone": cached.get("phone", ""),
+                    "age_band": cached.get("age_band", "18-24"),
+                    "created_at": cached.get("created_at") or datetime.now(timezone.utc).isoformat(),
+                }
+                break
 
     if not user_data:
         raise HTTPException(

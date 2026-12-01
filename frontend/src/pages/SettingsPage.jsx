@@ -1,280 +1,204 @@
 /**
- * Yuva Saarthi — Privacy, DPDP Act & Account Settings Page
- * Implements DPDP Act principles: informed consent, data minimization,
- * one-click JSON data export, and permanent data wipe.
+ * Yuva Saarthi — Grouped Liquid Glass Settings & DPDP Privacy Controls
  */
 
-import React, { useState } from 'react';
-import { ArrowLeft, Shield, Download, Trash2, CheckCircle2, AlertTriangle, Lock, EyeOff } from 'lucide-react';
-import { settingsApi } from '../api/client';
+import React, { useState, useEffect } from 'react';
+import { Download, Trash2, Shield, Check, Phone, LogOut } from 'lucide-react';
+import { settingsApi, usersApi } from '../api/client.js';
+import ThemeToggle from '../components/ThemeToggle.jsx';
 
-export default function SettingsPage({ onNavigate, userSession, onLogout }) {
+export default function SettingsPage({ userSession, onLogout, isDark, onToggleTheme }) {
+  const [contacts, setContacts] = useState([]);
   const [isExporting, setIsExporting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [exportSuccess, setExportSuccess] = useState(false);
-  const [deleteConfirm, setDeleteConfirm] = useState(false);
-  const [deleteSuccess, setDeleteSuccess] = useState(false);
+  const [exportMessage, setExportMessage] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
-  const handleExportData = async () => {
+  useEffect(() => {
+    if (!userSession) return;
+    usersApi
+      .getContacts()
+      .then((res) => {
+        if (Array.isArray(res.data)) setContacts(res.data);
+        else if (Array.isArray(res.data?.contacts)) setContacts(res.data.contacts);
+      })
+      .catch(() => { });
+  }, [userSession]);
+
+  const handleExport = async () => {
     setIsExporting(true);
+    setErrorMsg('');
+    setExportMessage('');
     try {
       const res = await settingsApi.exportData();
-      const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(res.data, null, 2));
-      const downloadAnchor = document.createElement('a');
-      downloadAnchor.setAttribute('href', dataStr);
-      downloadAnchor.setAttribute('download', `yuva_saarthi_data_export_${Date.now()}.json`);
-      document.body.appendChild(downloadAnchor);
-      downloadAnchor.click();
-      downloadAnchor.remove();
-      setExportSuccess(true);
-      setTimeout(() => setExportSuccess(false), 3000);
-    } catch (err) {
-      console.error('Data export failed:', err);
+      const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `yuva_saarthi_export_${Date.now()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setExportMessage('Your data export has downloaded.');
+    } catch {
+      setErrorMsg('Could not export data. Make sure you are signed in.');
     } finally {
       setIsExporting(false);
     }
   };
 
-  const handleDeleteData = async () => {
-    if (!deleteConfirm) {
-      setDeleteConfirm(true);
+  const handleDelete = async () => {
+    if (!confirmDelete) {
+      setConfirmDelete(true);
       return;
     }
     setIsDeleting(true);
+    setErrorMsg('');
     try {
       await settingsApi.deleteData(true);
-      setDeleteSuccess(true);
-      setTimeout(() => {
-        if (onLogout) onLogout();
-      }, 2000);
-    } catch (err) {
-      console.error('Delete data failed:', err);
+      onLogout?.();
+    } catch {
+      setErrorMsg('Could not delete account data right now.');
     } finally {
       setIsDeleting(false);
     }
   };
 
   return (
-    <div
-      style={{
-        padding: '24px 20px',
-        maxWidth: '760px',
-        margin: '0 auto',
-        width: '100%',
-        fontFamily: 'var(--font-body)',
-        color: 'var(--text)',
-      }}
-    >
-      {/* Back to Dashboard */}
-      <button
-        type="button"
-        onClick={() => onNavigate('dashboard')}
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: '6px',
-          padding: '6px 14px',
-          borderRadius: 'var(--radius-pill)',
-          border: '1.5px solid var(--stroke)',
-          backgroundColor: 'var(--surface)',
-          color: 'var(--text)',
-          fontSize: '13px',
-          fontWeight: 600,
-          cursor: 'pointer',
-          marginBottom: '20px',
-        }}
-      >
-        <ArrowLeft size={14} strokeWidth={2.5} />
-        <span>Back to Dashboard</span>
-      </button>
+    <div className="fluid-enter" style={{ maxWidth: '820px', margin: '0 auto', padding: '24px 20px 56px', display: 'flex', flexDirection: 'column', gap: '18px' }}>
+      <div>
+        <h1 style={{ fontSize: '1.8rem', marginBottom: '6px' }}>Settings &amp; Privacy</h1>
+        <p style={{ color: 'var(--text-muted)', fontSize: '0.94rem' }}>
+          Manage appearance, account details, emergency contacts, and your data rights.
+        </p>
+      </div>
 
-      {/* Main Settings Card */}
-      <div
-        style={{
-          backgroundColor: 'var(--surface)',
-          borderRadius: 'var(--radius-lg, 16px)',
-          border: '2px solid var(--stroke)',
-          boxShadow: 'var(--shadow-hard)',
-          padding: '30px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '28px',
-        }}
-      >
+      {/* Appearance */}
+      <section className="glass-card" style={{ padding: '22px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
         <div>
-          <div
-            style={{
-              display: 'inline-flex',
-              padding: '4px 10px',
-              borderRadius: 'var(--radius-pill)',
-              backgroundColor: 'var(--lilac)',
-              color: '#16131F',
-              border: '1.5px solid var(--stroke)',
-              fontSize: '11px',
-              fontWeight: 800,
-              textTransform: 'uppercase',
-              marginBottom: '8px',
-            }}
-          >
-            Digital Personal Data Protection (DPDP) Act 2023
-          </div>
-          <h1 style={{ margin: '0 0 6px', fontSize: '26px', fontWeight: 900, fontFamily: 'var(--font-heading)' }}>
-            Privacy, Consent & Data Rights
-          </h1>
-          <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '14px' }}>
-            You have full ownership and sovereignty over your emotional check-ins, messages, and contact details.
+          <h2 style={{ fontSize: '1.05rem', marginBottom: '4px' }}>Appearance</h2>
+          <p style={{ fontSize: '0.86rem', color: 'var(--text-muted)' }}>
+            Switch between airy light mode and deep-navy dark mode.
           </p>
         </div>
+        <ThemeToggle isDark={isDark} onToggle={onToggleTheme} />
+      </section>
 
-        {/* DPDP Disclosures */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
-          <div style={{ padding: '16px', backgroundColor: 'var(--surface-2, #F8F7FF)', borderRadius: '12px', border: '1.5px solid var(--stroke)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
-              <Lock size={16} strokeWidth={2.5} />
-              <div style={{ fontWeight: 800, fontSize: '13px' }}>Encrypted at Rest</div>
+      {/* Account Information */}
+      <section className="glass-card" style={{ padding: '22px' }}>
+        <h2 style={{ fontSize: '1.05rem', marginBottom: '14px' }}>Account Information</h2>
+        {userSession ? (
+          <div className="ys-grid" style={{ fontSize: '0.9rem' }}>
+            <div className="span-4">
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.78rem' }}>Name</div>
+              <div style={{ fontWeight: 600 }}>{userSession.first_name || 'Student'} {userSession.last_name || ''}</div>
             </div>
-            <div style={{ fontSize: '12px', color: 'var(--text-muted)', lineHeight: '1.5' }}>
-              All chat transcripts and mood logs are encrypted. No data is ever sold to third parties.
+            <div className="span-4">
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.78rem' }}>Username</div>
+              <div style={{ fontWeight: 600 }}>@{userSession.username || 'user'}</div>
+            </div>
+            <div className="span-4">
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.78rem' }}>Phone</div>
+              <div style={{ fontWeight: 600 }}>{userSession.phone || 'Not provided'}</div>
             </div>
           </div>
+        ) : (
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>Not signed in.</p>
+        )}
+      </section>
 
-          <div style={{ padding: '16px', backgroundColor: 'var(--surface-2, #F8F7FF)', borderRadius: '12px', border: '1.5px solid var(--stroke)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
-              <EyeOff size={16} strokeWidth={2.5} />
-              <div style={{ fontWeight: 800, fontSize: '13px' }}>Strict Purpose Limitation</div>
-            </div>
-            <div style={{ fontSize: '12px', color: 'var(--text-muted)', lineHeight: '1.5' }}>
-              Your data is solely used to provide personalized, empathetic well-being guidance and safety alerts.
-            </div>
-          </div>
-
-          <div style={{ padding: '16px', backgroundColor: 'var(--surface-2, #F8F7FF)', borderRadius: '12px', border: '1.5px solid var(--stroke)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
-              <Shield size={16} strokeWidth={2.5} />
-              <div style={{ fontWeight: 800, fontSize: '13px' }}>Rule §3.4a Abuse Safe Harbor</div>
-            </div>
-            <div style={{ fontSize: '12px', color: 'var(--text-muted)', lineHeight: '1.5' }}>
-              If domestic violence or abuse is detected, parental contacts are bypassed completely to keep you safe.
-            </div>
-          </div>
+      {/* Emergency Contacts */}
+      <section className="glass-card" style={{ padding: '22px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
+          <Phone size={17} color="var(--primary)" />
+          <h2 style={{ fontSize: '1.05rem' }}>Emergency Contacts</h2>
         </div>
-
-        {/* Section: Export Data */}
-        <div style={{ padding: '20px', borderRadius: '12px', border: '1.5px solid var(--stroke)', backgroundColor: 'var(--surface-2, #F8F7FF)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px' }}>
-            <div>
-              <div style={{ fontSize: '16px', fontWeight: 800, fontFamily: 'var(--font-heading)' }}>
-                Download Your Data (JSON Export)
+        {contacts.length === 0 ? (
+          <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)' }}>
+            Your designated emergency contact from signup is stored safely on your account.
+          </p>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            {contacts.map((c, idx) => (
+              <div key={c.id || idx} className="glass-subtle" style={{ padding: '12px 14px', display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem' }}>
+                <div>
+                  <strong>{c.first_name} {c.last_name}</strong> ({c.relationship || 'Guardian'})
+                </div>
+                <span style={{ color: 'var(--text-muted)' }}>{c.phone}</span>
               </div>
-              <div style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                Receive a clean, portable machine-readable copy of all your session transcripts and mood history.
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleExportData}
-              disabled={isExporting}
-              style={{
-                padding: '9px 18px',
-                borderRadius: 'var(--radius-pill)',
-                backgroundColor: exportSuccess ? 'var(--mint, #B8F2E6)' : 'var(--stroke)',
-                color: exportSuccess ? '#16131F' : 'var(--bg)',
-                border: '2px solid var(--stroke)',
-                fontWeight: 700,
-                fontSize: '13px',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-              }}
-            >
-              {exportSuccess ? <CheckCircle2 size={16} strokeWidth={2.5} /> : <Download size={16} strokeWidth={2.5} />}
-              <span>{exportSuccess ? 'Downloaded!' : isExporting ? 'Exporting...' : 'Export My Data'}</span>
-            </button>
+            ))}
           </div>
+        )}
+      </section>
+
+      {/* Privacy & Safety */}
+      <section className="glass-card" style={{ padding: '22px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <Shield size={17} color="var(--primary)" />
+          <h2 style={{ fontSize: '1.05rem' }}>Safety &amp; Escalation Notice</h2>
         </div>
+        <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)' }}>
+          Every message is screened for acute self-harm or abuse indicators. When high risk is detected, national helplines (Tele-MANAS 14416, Emergency 112) appear immediately. Outbound guardian calls run only when explicitly enabled on the server and consented by you.
+        </p>
+      </section>
 
-        {/* Section: Right to Erasure / Permanent Deletion */}
-        <div style={{ padding: '20px', borderRadius: '12px', border: '2px solid var(--coral, #FF6B6B)', backgroundColor: 'var(--surface)' }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--coral, #FF6B6B)' }}>
-              <AlertTriangle size={18} strokeWidth={2.5} />
-              <span style={{ fontSize: '16px', fontWeight: 800, fontFamily: 'var(--font-heading)' }}>
-                Right to Erasure (Permanent Wipe)
-              </span>
-            </div>
-            <p style={{ margin: '8px 0 16px', fontSize: '13px', color: 'var(--text-muted)', lineHeight: '1.5' }}>
-              Under the DPDP Act, you can permanently delete all chat messages, mood check-ins, and emergency contacts. 
-              This action is immediate and non-recoverable.
-            </p>
+      {/* Data Export, Delete & Logout */}
+      <section className="glass-card" style={{ padding: '22px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        <h2 style={{ fontSize: '1.05rem' }}>Your Data &amp; Session (DPDP Act)</h2>
 
-            {deleteSuccess ? (
-              <div style={{ padding: '12px', backgroundColor: 'var(--mint)', color: '#16131F', borderRadius: '8px', fontWeight: 700, fontSize: '13px' }}>
-                ✓ All user records, mood logs, and sessions have been permanently purged from our database. Signing out...
-              </div>
-            ) : deleteConfirm ? (
-              <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                <button
-                  type="button"
-                  onClick={handleDeleteData}
-                  disabled={isDeleting}
-                  style={{
-                    padding: '8px 18px',
-                    borderRadius: 'var(--radius-pill)',
-                    backgroundColor: 'var(--coral, #FF6B6B)',
-                    color: '#ffffff',
-                    border: '2px solid var(--stroke)',
-                    fontWeight: 800,
-                    fontSize: '13px',
-                    cursor: 'pointer',
-                  }}
-                >
-                  {isDeleting ? 'Deleting...' : 'Yes, Permanently Delete Everything'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDeleteConfirm(false)}
-                  style={{
-                    padding: '8px 16px',
-                    borderRadius: 'var(--radius-pill)',
-                    backgroundColor: 'var(--surface)',
-                    color: 'var(--text)',
-                    border: '1.5px solid var(--stroke)',
-                    fontSize: '13px',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Cancel
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setDeleteConfirm(true)}
-                style={{
-                  padding: '9px 18px',
-                  borderRadius: 'var(--radius-pill)',
-                  backgroundColor: 'var(--surface)',
-                  color: 'var(--coral, #FF6B6B)',
-                  border: '2px solid var(--coral, #FF6B6B)',
-                  fontWeight: 800,
-                  fontSize: '13px',
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                }}
-              >
-                <Trash2 size={16} strokeWidth={2.5} />
-                <span>Request Complete Account & Data Deletion</span>
-              </button>
-            )}
+        {exportMessage && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--success)', fontSize: '0.86rem', fontWeight: 600 }}>
+            <Check size={16} />
+            <span>{exportMessage}</span>
           </div>
+        )}
+        {errorMsg && <div style={{ color: 'var(--danger)', fontSize: '0.86rem' }}>{errorMsg}</div>}
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+          <button
+            type="button"
+            onClick={handleExport}
+            disabled={isExporting || !userSession}
+            className="btn-glass"
+          >
+            <Download size={15} />
+            <span>{isExporting ? 'Exporting...' : 'Export Data (JSON)'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onLogout}
+            disabled={!userSession}
+            className="btn-glass"
+          >
+            <LogOut size={15} />
+            <span>Logout</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleDelete}
+            disabled={isDeleting || !userSession}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '10px 16px',
+              borderRadius: 'var(--radius-md)',
+              border: '1px solid var(--danger-border)',
+              background: confirmDelete ? 'var(--danger)' : 'var(--danger-soft)',
+              color: confirmDelete ? '#FFFFFF' : 'var(--danger)',
+              fontWeight: 600,
+              fontSize: '0.88rem',
+            }}
+          >
+            <Trash2 size={15} />
+            <span>{isDeleting ? 'Deleting...' : confirmDelete ? 'Confirm Permanent Delete' : 'Delete All My Data'}</span>
+          </button>
         </div>
-      </div>
+      </section>
     </div>
   );
 }
-

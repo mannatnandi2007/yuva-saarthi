@@ -161,7 +161,7 @@ def retrieve_relevant_guidelines(query_text: str, limit: int = 2) -> List[Dict[s
     if scored_entries:
         results = [entry[1] for entry in scored_entries[:limit]]
     else:
-        results = [GROUNDED_KNOWLEDGE_BASE[1], GROUNDED_KNOWLEDGE_BASE[4]][:limit]
+        results = []
 
     logger.debug(
         "Retrieved %d RAG in-memory chunks for query: '%s...'",
@@ -172,12 +172,17 @@ def retrieve_relevant_guidelines(query_text: str, limit: int = 2) -> List[Dict[s
     return results
 
 
-def build_rag_prompt_context(query_text: str) -> str:
+def build_rag_prompt_context(
+    query_text: str,
+    guidelines: Optional[List[Dict[str, Any]]] = None,
+    limit: int = 3,
+) -> str:
     """
     Format retrieved clinical guidelines into a clean prompt injection block.
     Injected into the system prompt to ground companion replies.
     """
-    guidelines = retrieve_relevant_guidelines(query_text, limit=2)
+    if guidelines is None:
+        guidelines = retrieve_relevant_guidelines(query_text, limit=limit)
     if not guidelines:
         return ""
 
@@ -186,6 +191,10 @@ def build_rag_prompt_context(query_text: str) -> str:
         "Incorporate principles from these clinical guidelines gently and conversationally (do not quote verbatim):"
     ]
     for idx, g in enumerate(guidelines, 1):
-        context_lines.append(f"{idx}. [{g['source']} — {g['title']}]: {g['guideline']}")
+        source = g.get("source", "Clinical Reference")
+        title = g.get("title", "Guideline")
+        text = g.get("guideline") or g.get("chunk_text") or ""
+        if text:
+            context_lines.append(f"{idx}. [{source} — {title}]: {text}")
 
     return "\n".join(context_lines)
