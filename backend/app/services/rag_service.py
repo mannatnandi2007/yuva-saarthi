@@ -8,6 +8,46 @@ from typing import List, Dict, Any, Optional
 
 logger = logging.getLogger(__name__)
 
+_IMMEDIATE_HUMAN_HELP_PATTERN = re.compile(r"immediate\s+human\s+help", re.IGNORECASE)
+
+IMMEDIATE_HUMAN_HELP_PROMPT_GUIDANCE = (
+    "IMMEDIATE HUMAN HELP RECOMMENDED:\n"
+    "A retrieved knowledge-base document, support category, or response indicates 'Immediate Human Help'.\n"
+    "- Generate a compassionate, natural, non-generic response tailored to what the user shared.\n"
+    "- Gently explain that what they are going through may benefit from support from a real person.\n"
+    "- Encourage them to contact someone they trust—such as a friend, trusted adult, counsellor, or mental-health professional.\n"
+    "- Offer to help them think through whom they could approach and what they could say.\n"
+    "- Do NOT sound robotic, judgmental, alarming, or forceful, and do NOT diagnose the user.\n"
+    "- Never imply anyone will be contacted automatically or that private chat messages will be shared; respect privacy and consent.\n"
+    "- If the user appears to be in immediate danger, clearly recommend seeking urgent local emergency assistance (112, Tele-MANAS 14416, KIRAN 1800-599-0019) and reaching someone who can physically help them."
+)
+
+
+def is_immediate_human_help_title(value: Optional[str]) -> bool:
+    """
+    Return True if a title, support category, or response heading contains
+    'Immediate Human Help' (case-insensitive, tolerating extra whitespace).
+    """
+    if not value or not isinstance(value, str):
+        return False
+    return bool(_IMMEDIATE_HUMAN_HELP_PATTERN.search(value.strip()))
+
+
+def detect_immediate_human_help(items: Optional[List[Dict[str, Any]]]) -> bool:
+    """
+    Check retrieved knowledge-base documents, support categories, or response items
+    for any title/category/source containing 'Immediate Human Help'.
+    """
+    if not items:
+        return False
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        for field in ("title", "category", "support_category", "source", "filename"):
+            if is_immediate_human_help_title(item.get(field)):
+                return True
+    return False
+
 # Evidence-based mental health knowledge base curated from WHO Adolescent Health,
 # NIMHANS Youth Well-being protocols, and ICMR Adolescent Counseling guidelines.
 GROUNDED_KNOWLEDGE_BASE: List[Dict[str, Any]] = [
@@ -196,5 +236,9 @@ def build_rag_prompt_context(
         text = g.get("guideline") or g.get("chunk_text") or ""
         if text:
             context_lines.append(f"{idx}. [{source} — {title}]: {text}")
+
+    if detect_immediate_human_help(guidelines):
+        context_lines.append("")
+        context_lines.append(IMMEDIATE_HUMAN_HELP_PROMPT_GUIDANCE)
 
     return "\n".join(context_lines)

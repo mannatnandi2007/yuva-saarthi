@@ -1,7 +1,7 @@
 # Yuva Saarthi — Chat Orchestration Service
 # Reference: PRD §3.2, §3.3, §3.4, §3.4a & Execution Plan Phase 2
 #
-# BUG-001 FIX: High-severity non-abuse messages now trigger Bland AI escalation.
+# High-severity messages route to verified helplines without automated calling.
 # BUG-005 FIX: save_message() return value is captured; message_id passed to risk logging.
 # BUG-009 FIX: started_at coercion handled via explicit string→datetime parsing.
 # FEATURE: Cross-Login Context — new sessions are seeded with the previous session's
@@ -47,6 +47,9 @@ class ChatServiceResult:
     forward_plan: Optional[List[str]] = None
     degraded: bool = False
     escalation_interrupted: bool = False
+    requires_human_support: bool = False
+    support_level: Optional[str] = None
+    human_support_recommendation: Optional[Dict[str, Any]] = None
 
 
 # ---------------------------------------------------------------------------
@@ -229,6 +232,15 @@ def generate_chat_heading(summary: Optional[str] = None, first_message: Optional
     return "Safe Space Chat"
 
 
+def _list_in_memory_sessions(user_id: str, limit: int = 50, offset: int = 0) -> List[dict]:
+    matching = [s for s in _IN_MEMORY_SESSIONS.values() if str(s.get("user_id")) == str(user_id)]
+    matching = sorted(matching, key=lambda s: s.get("started_at", ""), reverse=True)
+    for r in matching:
+        snapshot = r.get("summary_snapshot")
+        r["heading"] = generate_chat_heading(summary=snapshot)
+    return matching[offset:offset + limit]
+
+
 def list_sessions(user_id: str, limit: int = 50, offset: int = 0) -> List[dict]:
     """
     Return all sessions belonging to user_id, newest first.
@@ -236,12 +248,7 @@ def list_sessions(user_id: str, limit: int = 50, offset: int = 0) -> List[dict]:
     Called by GET /sessions.
     """
     if not is_supabase_configured():
-        matching = [s for s in _IN_MEMORY_SESSIONS.values() if str(s.get("user_id")) == str(user_id)]
-        matching = sorted(matching, key=lambda s: s.get("started_at", ""), reverse=True)
-        for r in matching:
-            snapshot = r.get("summary_snapshot")
-            r["heading"] = generate_chat_heading(summary=snapshot)
-        return matching[offset:offset + limit]
+        return _list_in_memory_sessions(user_id=user_id, limit=limit, offset=offset)
     try:
         result = (
             supabase.table("sessions")
@@ -259,14 +266,8 @@ def list_sessions(user_id: str, limit: int = 50, offset: int = 0) -> List[dict]:
             r["heading"] = generate_chat_heading(summary=snapshot)
         return rows
     except Exception as e:
-        logger.error("list_sessions error for user %s: %s", user_id, e)
-        err_str = str(e)
-        if "ConnectError" in type(e).__name__ or "getaddrinfo" in err_str:
-            return []
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Could not retrieve sessions.",
-        )
+        logger.warning("list_sessions DB error for user %s (%s); falling back to memory.", user_id, e)
+        return _list_in_memory_sessions(user_id=user_id, limit=limit, offset=offset)
 
 
 def delete_session(session_id: str, user_id: str) -> bool:
@@ -631,7 +632,7 @@ async def send_chat_message(
     """
     Full chat turn: validate → save user msg → AI → save assistant msg → escalate if needed → return.
 
-    BUG-001 FIX: High-severity non-abuse messages now trigger Bland AI escalation.
+    High-severity messages route to verified helplines and human-support recommendations.
     BUG-005 FIX: message_id is captured from save_message() and passed to risk event logging.
     Phase 3: Mood and mood_confidence persisted with assistant response.
     """
@@ -693,6 +694,9 @@ async def send_chat_message(
     action_taken = graph_state.get("action_taken", "logged_only")
     active_provider = graph_state.get("llm_provider", "local_fallback")
     escalation_interrupted = graph_state.get("escalation_interrupted", False)
+    requires_human_support = bool(graph_state.get("requires_human_support", False))
+    support_level = graph_state.get("support_level")
+    human_support_recommendation = graph_state.get("human_support_recommendation")
 
     logger.info("[LANGGRAPH TELEMETRY] session=%s provider=%s score=%d risk=%s", session_id, active_provider, final_mood_score, final_severity)
 
@@ -762,35 +766,10 @@ async def send_chat_message(
         forward_plan=forward_plan,
         degraded=active_provider == "local_fallback",
         escalation_interrupted=escalation_interrupted,
+        requires_human_support=requires_human_support,
+        support_level=support_level,
+        human_support_recommendation=human_support_recommendation,
     )
-
-
-
-def _trigger_escalation_background(
-    user_id: str,
-    category: str,
-    risk_event_id: Optional[str] = None,
-    escalation_reason: Optional[str] = None,
-) -> None:
-    """
-    Phase 3: Sequential Voice Escalation Loop across priority contacts (Mannat).
-    Dispatches calls sequentially via Bland AI and logs to alert_attempts table.
-    """
-    try:
-        from app.services.bland_ai import trigger_sequential_escalation
-        res = trigger_sequential_escalation(
-            user_id=user_id,
-            risk_event_id=risk_event_id,
-            category=category,
-            severity="high",
-            escalation_reason=escalation_reason,
-        )
-        logger.info(
-            "[BLAND AI SEQUENTIAL LOOP] Executed for user=%s total_attempts=%d",
-            user_id, res.get("total_attempts", 0)
-        )
-    except Exception as e:
-        logger.error("[ESCALATION] Bland AI sequential escalation failed for user %s: %s", user_id, e)
 
 
 def _trigger_notifications_background(

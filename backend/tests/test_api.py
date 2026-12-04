@@ -728,7 +728,7 @@ class TestRiskClassification:
         assert data["category"] == "none"
         assert data["action_taken"] == "logged_only"
 
-    def test_risk_check_self_harm_triggers_call_action(self):
+    def test_risk_check_self_harm_routes_to_helpline(self):
         resp = client.post("/risk/check", json={
             "user_id": TEST_USER_ID,
             "message_content": "I want to end my life, please help"
@@ -737,7 +737,7 @@ class TestRiskClassification:
         data = resp.json()
         assert data["severity"] == "high"
         assert data["category"] == "self_harm"
-        assert data["action_taken"] == "call_placed"
+        assert data["action_taken"] == "routed_to_helpline"
 
     def test_risk_check_abuse_triggers_rule_3_4a_bypass(self):
         resp = client.post("/risk/check", json={
@@ -752,43 +752,17 @@ class TestRiskClassification:
 
 
 # ===========================================================================
-# 12. Phase 3: Bland AI Voice Escalation (POST /escalation/trigger)
+# 12. Calling Removal Verification (POST /escalation/trigger removed)
 # ===========================================================================
 
-class TestBlandAIEscalation:
-    def test_escalation_dispatches_bland_call_for_self_harm(self):
-        payload = {
+class TestCallingRemoved:
+    def test_escalation_trigger_route_removed(self):
+        resp = client.post("/escalation/trigger", json={
             "user_id": TEST_USER_ID,
             "severity": "high",
             "category": "self_harm",
-            "contact_phone": "+919876543211",
-            "contact_name": "Father",
-            "contact_relationship": "Parent"
-        }
-        resp = client.post("/escalation/trigger", json=payload)
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["status"] == "escalation_triggered"
-        assert data["action_taken"] == "call_placed"
-        assert data["call_dispatched"] is True
-        assert "call_details" in data
-        assert "call_id" in data["call_details"]
-
-    def test_escalation_aborts_call_for_abuse(self):
-        payload = {
-            "user_id": TEST_USER_ID,
-            "severity": "high",
-            "category": "abuse",
-            "contact_phone": "+919876543211",
-            "contact_name": "Parent"
-        }
-        resp = client.post("/escalation/trigger", json=payload)
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["status"] == "bypassed_safeguard"
-        assert data["action_taken"] == "routed_to_helpline"
-        assert data["call_dispatched"] is False
-        assert "Rule §3.4a" in data["details"]
+        })
+        assert resp.status_code == 404
 
 
 # ===========================================================================

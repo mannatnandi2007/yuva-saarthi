@@ -12,7 +12,12 @@ from app.config import settings, is_gemini_available, groq_breaker
 from app.graph.state import YuvaSaarthiState
 from app.services.pre_filter import check_message_tripwire
 from app.services.classifier import classify_message_risk, RiskClassificationSchema
-from app.services.rag_service import retrieve_relevant_guidelines
+from app.services.rag_service import (
+    retrieve_relevant_guidelines,
+    detect_immediate_human_help,
+    is_immediate_human_help_title,
+    IMMEDIATE_HUMAN_HELP_PROMPT_GUIDANCE,
+)
 from app.services.summary_service import get_session_summary, generate_rolling_summary, save_session_summary
 from app.supabase_client import supabase
 
@@ -284,6 +289,7 @@ def rag_retrieval_node(state: YuvaSaarthiState) -> Dict[str, Any]:
     """
     message = state.get("current_input", "").strip()
     guidelines = retrieve_relevant_guidelines(message, limit=3)
+    immediate_human_help = detect_immediate_human_help(guidelines)
 
     matched: List[str] = []
     for item in guidelines:
@@ -293,7 +299,10 @@ def rag_retrieval_node(state: YuvaSaarthiState) -> Dict[str, Any]:
         if text:
             matched.append(f"[{source} — {title}]: {text}")
 
-    return {"retrieved_context": matched}
+    return {
+        "retrieved_context": matched,
+        "immediate_human_help": immediate_human_help,
+    }
 
 
 # ===========================================================================
@@ -426,6 +435,9 @@ async def response_composer_node(state: YuvaSaarthiState) -> Dict[str, Any]:
     mood_score = state.get("mood_score", 5)
     causes = state.get("likely_causes", [])
     referral = state.get("referral", {})
+    immediate_human_help = bool(state.get("immediate_human_help", False)) or any(
+        is_immediate_human_help_title(c) for c in retrieved_context
+    )
 
     rag_block = ""
     if retrieved_context:
@@ -433,6 +445,10 @@ async def response_composer_node(state: YuvaSaarthiState) -> Dict[str, Any]:
             "EVIDENCE-BASED COUNSELING GUIDELINES (WHO / NIMHANS / ICMR):\n"
             "Incorporate principles from these retrieved guidelines naturally and conversationally (do not quote verbatim):\n"
             + "\n".join(f"{i}. {c}" for i, c in enumerate(retrieved_context, 1))
+        )
+    if immediate_human_help:
+        rag_block = (
+            f"{rag_block}\n\n{IMMEDIATE_HUMAN_HELP_PROMPT_GUIDANCE}".strip()
         )
 
     cause_names = [c.get("factor", "") for c in causes if c.get("factor")]
@@ -450,6 +466,7 @@ async def response_composer_node(state: YuvaSaarthiState) -> Dict[str, Any]:
         turns=turns,
         rag_context_override=rag_block,
         clinical_context=clinical_context,
+        immediate_human_help=immediate_human_help,
     )
 
     provider = getattr(ai_resp, "provider", None) or get_last_request_provider()
@@ -464,6 +481,35 @@ async def response_composer_node(state: YuvaSaarthiState) -> Dict[str, Any]:
         updates["risk_level"] = ai_resp.severity
         updates["risk_category"] = ai_resp.category
         updates["risk_rationale"] = ai_resp.rationale
+
+    if immediate_human_help:
+        avoid_household = (
+            updates.get("risk_category", state.get("risk_category")) == "abuse"
+        )
+        human_rec = {
+            "title": "Immediate Human Help",
+            "support_level": "immediate_human_help",
+            "requires_human_support": True,
+            "avoid_household_contacts": avoid_household,
+            "recommendation": (
+                "Please connect with confidential professional support or a verified helpline right now."
+                if avoid_household
+                else "Please connect with a trusted person, campus counsellor, or qualified mental-health professional right now."
+            ),
+        }
+        enriched_referral = dict(referral or {})
+        enriched_referral.update({
+            "title": "Immediate Human Help",
+            "support_level": "immediate_human_help",
+            "requires_human_support": True,
+            "avoid_household_contacts": avoid_household,
+            "recommendation": enriched_referral.get("recommendation") or human_rec["recommendation"],
+            "contact": enriched_referral.get("contact") or "Tele-MANAS: 14416 | KIRAN: 1800-599-0019 | Emergency: 112",
+        })
+        updates["requires_human_support"] = True
+        updates["support_level"] = "immediate_human_help"
+        updates["human_support_recommendation"] = human_rec
+        updates["referral"] = enriched_referral
 
     return updates
 
@@ -541,59 +587,69 @@ def escalation_node(state: YuvaSaarthiState) -> Dict[str, Any]:
             "• **KIRAN Helpline:** Call **1800-599-0019**\n\n"
             "Main yahan aapke sath hoon. Kya aap kisi safe jagah ya room mein lock ho sakte ho?"
         )
+        human_rec = {
+            "title": "Immediate Human Help",
+            "support_level": "immediate_human_help",
+            "requires_human_support": True,
+            "avoid_household_contacts": True,
+            "recommendation": (
+                "Please connect with confidential professional support or a verified helpline right now. "
+                "Do not contact anyone at home who may put your safety at risk."
+            ),
+        }
         return {
             "response": reply,
             "action_taken": "routed_to_helpline",
             "escalation_interrupted": False,
             "mood_score": 1,
+            "requires_human_support": True,
+            "support_level": "immediate_human_help",
+            "human_support_recommendation": human_rec,
             "referral": {
                 "tier": "escalation",
-                "recommendation": "Immediate shelter and national protective helplines.",
-                "contact": "Childline 1098 | National Emergency 112"
+                "title": "Immediate Human Help",
+                "support_level": "immediate_human_help",
+                "requires_human_support": True,
+                "avoid_household_contacts": True,
+                "recommendation": human_rec["recommendation"],
+                "contact": "Childline 1098 | National Emergency 112 | KIRAN 1800-599-0019"
             }
         }
 
     # 2. Acute Self-Harm & Suicide Crisis
-    logger.warning("[ESCALATION NODE] Acute self-harm detected for user %s. Initiating escalation.", user_id)
-    real_calls_enabled = bool(getattr(settings, "enable_real_calls", False))
-
-    # Outbound telephony dispatch (respects DRY-RUN mode)
-    call_dispatched = False
-    try:
-        from app.services.bland_ai import trigger_sequential_escalation
-        esc_res = trigger_sequential_escalation(
-            user_id=user_id,
-            category=category,
-            severity="high",
-            escalation_reason="acute self-harm danger"
-        )
-        call_dispatched = bool(real_calls_enabled and esc_res and esc_res.get("any_succeeded"))
-    except Exception as e:
-        logger.debug("[ESCALATION NODE] Telephony dispatch logged: %s", e)
-
-    call_status_note = (
-        "An automated safety check-in call has been initiated to your designated emergency contact."
-        if call_dispatched
-        else "Escalation simulation (dry-run): automatic calling is currently disabled, so no phone call was placed. Please reach out to the helplines above or a trusted person right away."
-    )
+    logger.warning("[ESCALATION NODE] Acute self-harm detected for user %s. Routing to crisis support.", user_id)
 
     reply = (
         "Please listen to me: I hear how agonizing and heavy this pain feels right now, but your life is deeply precious and you don't have to carry this crushing burden alone. Please stay with me.\n\n"
-        "You deserve immediate, non-judgmental human support right now. Please connect immediately with verified 24/7 helplines:\n"
+        "You deserve immediate, non-judgmental human support right now. Please connect immediately with urgent local emergency assistance or verified 24/7 helplines, and reach out to someone nearby who can physically help keep you safe:\n"
         "• **Tele-MANAS:** Call **14416** (24/7, Toll-Free Govt Mental Health Helpline)\n"
         "• **KIRAN Helpline:** Call **1800-599-0019** (24/7, Confidential)\n"
         "• **National Emergency:** Call **112**\n\n"
-        f"{call_status_note} Are you safe where you are right now?"
+        "Your conversations here stay private—we never contact anyone automatically without your consent. Are you safe where you are right now, and is there someone nearby you can reach out to?"
     )
 
+    human_rec = {
+        "title": "Immediate Human Help",
+        "support_level": "immediate_human_help",
+        "requires_human_support": True,
+        "avoid_household_contacts": False,
+        "recommendation": "Please connect with a trusted person nearby or a qualified mental-health professional right now.",
+    }
     return {
         "response": reply,
-        "action_taken": "call_placed" if call_dispatched else "escalation_simulated",
+        "action_taken": "routed_to_helpline",
         "escalation_interrupted": True,  # Human-in-the-loop interruption flag
         "mood_score": 1,
+        "requires_human_support": True,
+        "support_level": "immediate_human_help",
+        "human_support_recommendation": human_rec,
         "referral": {
             "tier": "escalation",
-            "recommendation": "Emergency clinical crisis intervention.",
+            "title": "Immediate Human Help",
+            "support_level": "immediate_human_help",
+            "requires_human_support": True,
+            "avoid_household_contacts": False,
+            "recommendation": "Emergency clinical crisis intervention and immediate in-person support.",
             "contact": "Tele-MANAS 14416 | KIRAN 1800-599-0019 | 112"
         }
     }

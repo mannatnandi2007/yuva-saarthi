@@ -1,7 +1,7 @@
 /**
  * Yuva Saarthi — Onboarding & Login Page
  * Phase 5 & 6: Modern flat pastel aesthetic, zero gradients, solid strokes.
- * Pure SVG YusaCompanion, multi-channel emergency contacts (Phone + optional Telegram/Email).
+ * Clean minimalist conversational support overview, multi-channel emergency contacts (Phone + optional Telegram/Email).
  */
 
 import React, { useState } from 'react';
@@ -17,9 +17,9 @@ import {
   Send,
   Mail,
   Lock,
+  ShieldCheck,
 } from 'lucide-react';
 import apiClient from '../api/client.js';
-import YusaCompanion from '../components/YusaCompanion.jsx';
 
 export default function Signup({
   onComplete,
@@ -221,7 +221,7 @@ export default function Signup({
         padding: '16px 0',
       }}
     >
-      {/* ── LEFT COLUMN: YUSA COMPANION ── */}
+      {/* ── LEFT COLUMN: AI SUPPORT OVERVIEW ── */}
       {!hideSideMascot && (
         <div
           style={{
@@ -257,16 +257,29 @@ export default function Signup({
             </button>
           )}
 
-          <YusaCompanion mood="normal" size={170} showBubble={false} />
+          <div
+            style={{
+              width: '76px',
+              height: '76px',
+              borderRadius: '22px',
+              backgroundColor: 'var(--primary-soft, rgba(59, 130, 246, 0.14))',
+              border: '1.5px solid var(--stroke)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <ShieldCheck size={34} color="var(--primary, #3B82F6)" />
+          </div>
 
           <div style={{ maxWidth: '320px' }}>
             <h2 style={{ fontSize: '22px', fontWeight: 800, fontFamily: 'var(--font-heading)', color: 'var(--text)', marginBottom: '6px' }}>
-              {isLoginMode ? 'Welcome Back!' : 'Say Hi to Yusa ✨'}
+              {isLoginMode ? 'Welcome Back!' : 'Yuva Saarthi AI Assistant'}
             </h2>
             <p style={{ fontSize: '14px', color: 'var(--text-muted)', lineHeight: '1.55' }}>
               {isLoginMode
                 ? "Your safe space is ready. Enter your username to resume where you left off."
-                : 'Yusa is eager to meet you! Everything you share stays confidential and safe.'}
+                : 'Your AI-powered mental well-being companion is here to listen. Everything you share stays confidential and safe.'}
             </p>
           </div>
 

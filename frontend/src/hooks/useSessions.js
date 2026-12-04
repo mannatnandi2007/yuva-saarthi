@@ -7,7 +7,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import apiClient from '../api/client';
 
-export function useSessions() {
+export function useSessions({ enabled = true } = {}) {
   const [sessions, setSessions] = useState([]);
   const [currentSessionId, setCurrentSessionId] = useState(() => {
     try {
@@ -73,8 +73,10 @@ export function useSessions() {
   }, []);
 
   useEffect(() => {
-    fetchSessions();
-  }, [fetchSessions]);
+    if (enabled) {
+      fetchSessions();
+    }
+  }, [enabled, fetchSessions]);
 
   const selectSession = useCallback((sessionId) => {
     persistSessionId(sessionId);

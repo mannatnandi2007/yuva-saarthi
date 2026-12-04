@@ -245,7 +245,7 @@ def _call_llm_classifier(message: str, rolling_summary: Optional[str] = None) ->
                     "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1}
                 }
                 try:
-                    resp = httpx.post(url, json=payload, timeout=httpx.Timeout(2.5, connect=1.0))
+                    resp = httpx.post(url, json=payload, timeout=httpx.Timeout(8.0, connect=3.0))
                     if resp.status_code == 200:
                         candidates = resp.json().get("candidates", [])
                         if candidates and "content" in candidates[0]:
@@ -340,7 +340,7 @@ def route_safety_escalation(
     #  of the user's listed emergency contacts, regardless of priority order.
     #  Instead, the app:
     #   1. Immediately surfaces a counselor/helpline resource in-app to the user
-    #   2. Optionally places the Bland AI call to the helpline/counselor resource itself...
+    #   2. Never contacts personal emergency contacts or family members
     #   3. Logs the event distinctly — risk_events.action_taken = routed_to_helpline"
     # =========================================================================
     if severity == "high" and category == "abuse":
@@ -352,12 +352,13 @@ def route_safety_escalation(
 
     # Normal Escalation Flow (PRD §3.4)
     # Triggered on High severity for other risk categories (self_harm, distress)
+    # Automated calling is disabled; route directly to verified crisis helplines.
     elif severity == "high":
         logger.info(
             "[ESCALATION TRIGGERED §3.4] Self-harm/Distress at High severity. "
-            "Alerts initiating for user %s.", user_id
+            "Routing to verified crisis helplines for user %s.", user_id
         )
-        return "call_placed"
+        return "routed_to_helpline"
 
     # Medium severity flow (in-app resources surfaced)
     elif severity == "medium":

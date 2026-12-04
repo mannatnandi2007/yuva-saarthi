@@ -580,7 +580,7 @@ export default function LandingPage({
                   <strong style={{ color: 'var(--text)', display: 'block', marginBottom: '4px' }}>
                     Transparent crisis escalation
                   </strong>
-                  High-risk messages surface Tele-MANAS (14416) and 112 immediately; guardian calls require explicit consent and server activation.
+                  High-risk messages surface Tele-MANAS (14416), KIRAN (1800-599-0019), and 112 immediately, and encourage reaching out to a trusted person in person without ever contacting anyone automatically.
                 </div>
               </div>
             </div>

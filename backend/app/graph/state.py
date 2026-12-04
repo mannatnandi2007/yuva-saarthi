@@ -25,10 +25,14 @@ class YuvaSaarthiState(TypedDict, total=False):
     risk_rationale: str
     requires_escalation: bool
     escalation_interrupted: bool          # Human-in-the-loop interrupt state
-    action_taken: str                     # call_placed, routed_to_helpline, logged_only
+    action_taken: str                     # routed_to_helpline, logged_only
     
     # Clinical Guidance & Referral
     retrieved_context: List[str]          # Guidelines from WHO, NIMHANS, ICMR
+    immediate_human_help: bool            # Triggered when retrieved title/category contains 'Immediate Human Help'
+    requires_human_support: bool          # Structured flag for frontend Immediate Human Help UI
+    support_level: Optional[str]          # e.g. 'immediate_human_help'
+    human_support_recommendation: Optional[Dict[str, Any]]
     assessment_state: Dict[str, Any]      # Natural PHQ-9/GAD-7 dialogue state
     breakup_or_grief_flow: Dict[str, Any] # Acknowledge & move-forward flow
     referral: Dict[str, Any]              # Tiered referral (self_help, campus, psychiatrist)

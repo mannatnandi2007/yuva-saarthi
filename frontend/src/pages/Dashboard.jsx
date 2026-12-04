@@ -16,6 +16,7 @@ import {
 import { moodApi } from '../api/client.js';
 
 import LiquidOrb from '../components/LiquidOrb.jsx';
+import ShareSummaryCard from '../components/ShareSummaryCard.jsx';
 import useScrollReveal from '../hooks/useScrollReveal.js';
 
 function RevealCard({ className = '', style = {}, children }) {
@@ -41,6 +42,7 @@ export default function Dashboard({
   onStartChat,
   onSelectSession,
   onNavigate,
+  onOpenPublicShare,
 }) {
   const [summary, setSummary] = useState(null);
   const [history, setHistory] = useState([]);
@@ -321,6 +323,9 @@ export default function Dashboard({
             </div>
           )}
         </RevealCard>
+
+        {/* Share Well-Being Summary (12 cols) */}
+        <ShareSummaryCard onOpenPublicShare={onOpenPublicShare} />
 
         {/* Context-Specific Next Steps (only when available) */}
         {latestNextSteps && latestNextSteps.length > 0 && (

@@ -1,6 +1,6 @@
 /**
  * Yuva Saarthi — Message List Component
- * Phase 6: Scrollable chat stream where messages scroll behind the glass Yusa stage.
+ * Phase 6: Scrollable chat stream.
  * Auto-scroll to bottom, empty state starters, and degraded mode badge.
  */
 
@@ -36,7 +36,7 @@ export function MessageList({
         flex: 1,
         overflowY: 'auto',
         overflowX: 'hidden',
-        padding: '24px 20px 140px 20px', // Extra bottom padding for composer, top padding for mobile Yusa
+        padding: '24px 20px 140px 20px', // Extra bottom padding for composer
         display: 'flex',
         flexDirection: 'column',
         position: 'relative',

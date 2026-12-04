@@ -34,7 +34,13 @@ from app.config import (
 from app.schemas import StructuredTurnOutput
 from app.services.pre_filter import check_message_tripwire
 from app.services.classifier import classify_message_risk, RiskClassificationSchema
-from app.services.rag_service import build_rag_prompt_context
+from app.services.rag_service import (
+    build_rag_prompt_context,
+    retrieve_relevant_guidelines,
+    detect_immediate_human_help,
+    is_immediate_human_help_title,
+    IMMEDIATE_HUMAN_HELP_PROMPT_GUIDANCE,
+)
 from app.services.summary_service import get_session_summary
 
 logger = logging.getLogger(__name__)
@@ -500,6 +506,7 @@ async def get_ai_response(
     turns: Optional[List[Dict[str, str]]] = None,
     rag_context_override: Optional[str] = None,
     clinical_context: Optional[str] = None,
+    immediate_human_help: bool = False,
 ) -> AIResponse:
     """
     Main entry point called by chat_service.py for each conversation turn.
@@ -552,7 +559,15 @@ async def get_ai_response(
 
     # 3. Assemble full system prompt with RAG grounding and rolling summary
     active_summary = rolling_summary or get_session_summary(session_id)
-    rag_guidelines = rag_context_override if rag_context_override is not None else build_rag_prompt_context(user_message)
+    if rag_context_override is not None:
+        rag_guidelines = rag_context_override
+        if not immediate_human_help and is_immediate_human_help_title(rag_context_override):
+            immediate_human_help = True
+    else:
+        guidelines = retrieve_relevant_guidelines(user_message)
+        if not immediate_human_help:
+            immediate_human_help = detect_immediate_human_help(guidelines)
+        rag_guidelines = build_rag_prompt_context(user_message, guidelines=guidelines)
 
     full_system = YUVA_COMPANION_SYSTEM_PROMPT
     if active_summary:
@@ -561,6 +576,8 @@ async def get_ai_response(
         full_system += f"\n\nCLINICAL ASSESSMENT CONTEXT:\n{clinical_context}"
     if rag_guidelines:
         full_system += f"\n\nCLINICAL GROUNDING GUIDELINES:\n{rag_guidelines}"
+    if immediate_human_help and IMMEDIATE_HUMAN_HELP_PROMPT_GUIDANCE not in full_system:
+        full_system += f"\n\n{IMMEDIATE_HUMAN_HELP_PROMPT_GUIDANCE}"
 
     # Append few-shot examples to prompt
     full_system += "\n\nFEW-SHOT EXAMPLES OF DESIRED OUTPUT TONE & STRUCTURE:"
@@ -643,7 +660,12 @@ async def get_ai_response(
         floor_rationale=floor_rationale,
     )
 
-    fallback_reply = _generate_honest_fallback_reply(user_message, final_severity, final_category)
+    fallback_reply = _generate_honest_fallback_reply(
+        user_message,
+        final_severity,
+        final_category,
+        immediate_human_help=immediate_human_help,
+    )
 
     return AIResponse(
         reply=fallback_reply,
@@ -687,11 +709,18 @@ def _apply_safety_floor(
 # Honest Contextual Fallback with Word-Boundary Token Matching
 # ---------------------------------------------------------------------------
 
-def _generate_honest_fallback_reply(message: str, severity: str, category: str) -> str:
+def _generate_honest_fallback_reply(
+    message: str,
+    severity: str,
+    category: str,
+    immediate_human_help: bool = False,
+) -> str:
     """
     Generate calm, respectful fallback using strict regex word boundaries (\b).
     Prevents false triggers like 'this' matching 'hi' or 'maths' matching 'hat'.
     Appends verified national youth helplines for medium/high severity.
+    When immediate_human_help is True, generates a dedicated, compassionate
+    human-support recommendation instead of a generic fallback.
     """
     text_lower = message.lower()
     _, _, lang = check_message_tripwire(message)
@@ -712,6 +741,32 @@ def _generate_honest_fallback_reply(message: str, severity: str, category: str) 
             "Your safety is the most important thing right now. What you are going through is not your fault. "
             "Please connect with verified support at Childline 1098 or the 24/7 KIRAN helpline at 1800-599-0019. "
             "It is completely confidential. I am here listening to you."
+        )
+
+    # 1b. Immediate Human Help Recommendation (dedicated non-generic response)
+    if immediate_human_help:
+        if severity == "high":
+            if is_hinglish:
+                return (
+                    "Thank you ki aapne yeh mujhse share kiya. Jo aap abhi feel kar rahe ho, usmein aapko ek real insaan ke saath aur support ki zaroorat hai jo aapke paas physically ho sake. "
+                    "Please abhi kisi trusted insaan—jaise kisi close friend, trusted adult, counsellor, ya mental-health professional—se baat karne ki koshish karo, aur agar aap immediate danger mein ho toh turant local emergency assistance (112) ya Tele-MANAS (14416) / KIRAN (1800-599-0019) par reach out karo. "
+                    "Main kisi ko bhi automatically contact nahi karunga—aapki privacy mere liye important hai. Agar aap chaho, toh main aapko yeh sochne mein help kar sakta hoon ki aap kisse aur kaise baat start kar sakte ho."
+                )
+            return (
+                "I'm really glad you shared this with me. What you're carrying right now deserves support from a real person who can be there with you in person, too. "
+                "Because you may be in immediate danger, please reach out to urgent local emergency assistance (112) or Tele-MANAS (14416) / KIRAN (1800-599-0019), and connect with someone nearby who can physically help keep you safe. "
+                "Your privacy stays respected—I won't contact anyone automatically. If it helps, I can also help you think through whom you trust—like a friend, trusted adult, or counsellor—and what you could say to start that conversation."
+            )
+        if is_hinglish:
+            return (
+                "Mujhe khushi hai ki aapne yeh mere saath share kiya. Kabhi-kabhi jab cheezein itni bhaari lagti hain, toh ek real insaan ka saath aur support bohot farq laata hai. "
+                "Kya aapki life mein koi trusted insaan hai—jaise koi friend, trusted adult, counsellor, ya mental-health professional—jisse aap abhi baat kar sakte ho? "
+                "Main kisi ko bhi bina aapki permission ke contact nahi karunga, aur agar aap chaho toh main aapko yeh sochne mein help kar sakta hoon ki aap kisse approach karein aur baat kaise shuru karein."
+            )
+        return (
+            "I'm glad you shared this with me. When things feel this heavy, you deserve support from a real person who can be there with you, too. "
+            "Is there someone you trust—a friend, trusted adult, counsellor, or mental-health professional—you could reach out to right now? "
+            "Your conversations here stay private, and I can help you think through whom to approach and how to start that conversation whenever you're ready."
         )
 
     # 2. High Self-Harm Crisis

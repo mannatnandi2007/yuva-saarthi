@@ -115,7 +115,7 @@ export function useChat({ currentSessionId, onSessionCreated, onSessionsRefresh 
       setIsSending(true);
       setError(null);
 
-      // Real-time emotional resonance: immediately detect user's emotion and update Yusa
+      // Real-time emotional resonance: immediately detect user's emotion and update mood state
       const immediateUserMood = detectEmotionFromText(trimmed);
       if (immediateUserMood) {
         updateSmoothedMood(immediateUserMood, 0.9);
@@ -151,10 +151,29 @@ export function useChat({ currentSessionId, onSessionCreated, onSessionsRefresh 
       setMessages((prev) => [...prev, tempUserMsg]);
 
       try {
-        const res = await apiClient.post('/chat', {
-          session_id: targetSessionId,
-          message: trimmed,
-        });
+        let res;
+        try {
+          res = await apiClient.post('/chat', {
+            session_id: targetSessionId,
+            message: trimmed,
+          });
+        } catch (chatErr) {
+          if (chatErr?.response?.status === 404) {
+            const createRes = await apiClient.post('/sessions', {
+              title: trimmed.slice(0, 30) || 'New Conversation',
+            });
+            targetSessionId = createRes.data?.session_id || createRes.data?.id;
+            if (onSessionCreated && targetSessionId) {
+              onSessionCreated(targetSessionId);
+            }
+            res = await apiClient.post('/chat', {
+              session_id: targetSessionId,
+              message: trimmed,
+            });
+          } else {
+            throw chatErr;
+          }
+        }
 
         const data = res.data;
         const replyText = data.reply || data.response || "I'm right here with you.";
@@ -173,11 +192,17 @@ export function useChat({ currentSessionId, onSessionCreated, onSessionsRefresh 
         // Check safety helplines
         if (data.helplines && Array.isArray(data.helplines) && data.helplines.length > 0) {
           setActiveHelplines(data.helplines);
-        } else if (severity === 'high' || severity === 'medium') {
+        } else if (
+          severity === 'high' ||
+          severity === 'medium' ||
+          data.requires_human_support ||
+          data.support_level === 'immediate_human_help'
+        ) {
           setActiveHelplines([
             { name: 'Tele-MANAS (24/7 Toll-Free)', number: '14416' },
             { name: 'KIRAN Mental Health', number: '1800-599-0019' },
             { name: 'Childline India', number: '1098' },
+            { name: 'National Emergency', number: '112' },
           ]);
         }
 
@@ -193,6 +218,9 @@ export function useChat({ currentSessionId, onSessionCreated, onSessionsRefresh 
           confirmation_question: data.confirmation_question,
           referral: data.referral,
           forward_plan: data.forward_plan,
+          requires_human_support: Boolean(data.requires_human_support),
+          support_level: data.support_level || null,
+          human_support_recommendation: data.human_support_recommendation || null,
           created_at: new Date().toISOString(),
         };
 

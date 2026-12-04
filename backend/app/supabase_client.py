@@ -41,7 +41,11 @@ def get_supabase_client() -> Client:
     if url == "https://placeholder.supabase.co" or key == "placeholder-key":
         url = os.environ.get("SUPABASE_URL", url)
         key = os.environ.get("SUPABASE_KEY", key)
-        
-    return create_client(url, key)
+
+    url = (url or "").strip().rstrip("/")
+    if url.endswith("/rest/v1"):
+        url = url[:-len("/rest/v1")].rstrip("/")
+
+    return create_client(url, (key or "").strip())
 
 supabase = get_supabase_client()

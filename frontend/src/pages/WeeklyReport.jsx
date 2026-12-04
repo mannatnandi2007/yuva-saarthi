@@ -261,7 +261,7 @@ export default function WeeklyReport({ onNavigate }) {
               cursor: 'pointer',
             }}
           >
-            Talk to Yusa Now
+            Talk to Yuva Saarthi Now
           </button>
         </div>
       </div>

@@ -78,14 +78,14 @@ def test_escalation_node_abuse_bypass():
 
 
 def test_escalation_node_self_harm_interrupt():
-    """Self-harm triggers human-in-the-loop interrupt before phone call."""
+    """Self-harm triggers human-in-the-loop interrupt and routes to helplines without calling."""
     state: YuvaSaarthiState = {
         "user_id": "crisis_test_user",
         "risk_category": "self_harm",
         "current_input": "I am going to end it all.",
     }
     res = escalation_node(state)
-    assert res["action_taken"] in ("call_placed", "escalation_simulated")
+    assert res["action_taken"] == "routed_to_helpline"
     assert res["escalation_interrupted"] is True
     assert "Tele-MANAS" in res["response"] or "14416" in res["response"]
 
@@ -205,7 +205,7 @@ def test_crisis_message_one_step_escalation_acceptance():
 
     assert final_state["risk_level"] == "high"
     assert final_state["risk_category"] == "self_harm"
-    assert final_state["action_taken"] in ("call_placed", "escalation_simulated")
+    assert final_state["action_taken"] == "routed_to_helpline"
     assert "14416" in final_state["response"] or "Tele-MANAS" in final_state["response"]
 
 

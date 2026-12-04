@@ -65,11 +65,11 @@ class SignUpRequest(BaseModel):
     username: str = Field(..., min_length=3, max_length=30, description="Unique username")
     first_name: str = Field(..., min_length=1, max_length=50, description="User's first name")
     last_name: str = Field(..., min_length=1, max_length=50, description="User's last name")
-    phone: str = Field(..., description="User mobile number for safety matching")
+    phone: Optional[str] = Field(None, description="Optional user mobile number")
     age_band: str = Field("16-17", description="Age bands: under-13, 13-15, 16-17, 18-plus, other")
     consent_given: bool = Field(True, description="Safety promise consent")
     policy_ack: bool = Field(True, description="Ack of policy details")
-    emergency_contacts: List[EmergencyContactSchema] = Field(..., max_length=3, min_length=1)
+    emergency_contacts: Optional[List[EmergencyContactSchema]] = Field(default=None, max_length=3)
 
 
 class LoginRequest(BaseModel):
@@ -167,37 +167,43 @@ async def signup(payload: SignUpRequest):
         # Supabase offline / local dev
         pass
 
-    # 2. Validate emergency contacts
-    validate_emergency_contacts(payload.phone, payload.emergency_contacts)
+    # 2. Validate emergency contacts only if provided
+    clean_phone = payload.phone.strip() if payload.phone else None
+    contacts_list = payload.emergency_contacts or []
+    if contacts_list and clean_phone:
+        validate_emergency_contacts(clean_phone, contacts_list)
 
     user_id = str(uuid.uuid4())
 
     # 3. Write to Supabase (BUG-004 fix: includes username, first_name, last_name)
     try:
-        supabase.table("users").upsert({
+        user_row = {
             "id": user_id,
             "username": clean_username,
             "first_name": payload.first_name.strip(),
             "last_name": payload.last_name.strip(),
-            "phone": payload.phone.strip(),
             "age_band": payload.age_band,
             "consent_given_at": datetime.now(timezone.utc).isoformat(),
             "policy_ack_at": datetime.now(timezone.utc).isoformat(),
-        }).execute()
+        }
+        if clean_phone:
+            user_row["phone"] = clean_phone
 
-        # BUG-007 fix: store first_name, last_name for each emergency contact
-        contacts_rows = [
-            {
-                "user_id": user_id,
-                "first_name": c.first_name.strip(),
-                "last_name": c.last_name.strip(),
-                "phone": c.phone,
-                "relationship": c.relationship,
-                "priority_order": c.priority_order
-            }
-            for c in payload.emergency_contacts
-        ]
-        supabase.table("emergency_contacts").insert(contacts_rows).execute()
+        supabase.table("users").upsert(user_row).execute()
+
+        if contacts_list:
+            contacts_rows = [
+                {
+                    "user_id": user_id,
+                    "first_name": c.first_name.strip(),
+                    "last_name": c.last_name.strip(),
+                    "phone": c.phone,
+                    "relationship": c.relationship,
+                    "priority_order": c.priority_order
+                }
+                for c in contacts_list
+            ]
+            supabase.table("emergency_contacts").insert(contacts_rows).execute()
         logger.info("User %s (%s) saved to Supabase.", clean_username, user_id)
     except HTTPException:
         raise
@@ -210,9 +216,9 @@ async def signup(payload: SignUpRequest):
         "username": clean_username,
         "first_name": payload.first_name.strip(),
         "last_name": payload.last_name.strip(),
-        "phone": payload.phone.strip(),
+        "phone": clean_phone,
         "age_band": payload.age_band,
-        "emergency_contacts": [c.model_dump() for c in payload.emergency_contacts]
+        "emergency_contacts": [c.model_dump() for c in contacts_list]
     }
 
     # 5. Generate signed JWT (BUG-003 fix)
@@ -225,7 +231,7 @@ async def signup(payload: SignUpRequest):
         "username": clean_username,
         "first_name": payload.first_name.strip(),
         "last_name": payload.last_name.strip(),
-        "phone": payload.phone.strip(),
+        "phone": clean_phone,
         "session_id": access_token,
         "access_token": access_token,
         "is_verified": True

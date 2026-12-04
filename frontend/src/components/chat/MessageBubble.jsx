@@ -99,31 +99,114 @@ export function MessageBubble({ message, isLatest = false }) {
           </div>
         )}
 
-        {/* Structured Referral Card */}
-        {!isUser && message.referral && message.referral.tier && message.referral.tier !== 'self_help' && (
-          <div
-            style={{
-              marginTop: '10px',
-              padding: '10px 12px',
-              backgroundColor: message.referral.tier === 'escalation' ? 'var(--coral, #FF6B6B)' : 'var(--butter, #FFE699)',
-              color: '#16131F',
-              borderRadius: 'var(--radius-md, 10px)',
-              border: '1.5px solid var(--stroke)',
-            }}
-          >
-            <div style={{ fontSize: '11px', fontWeight: 800, textTransform: 'uppercase' }}>
-              {message.referral.tier === 'escalation' ? '⚠️ Emergency Resource' : '🌱 Professional Support Referral'}
-            </div>
-            <div style={{ fontSize: '12px', fontWeight: 600, marginTop: '2px' }}>
-              {message.referral.recommendation}
-            </div>
-            {message.referral.contact && (
-              <div style={{ fontSize: '11px', fontWeight: 700, marginTop: '4px', padding: '3px 8px', backgroundColor: '#ffffff', borderRadius: '4px', border: '1px solid var(--stroke)' }}>
-                📞 {message.referral.contact}
+        {/* Immediate Human Help Card (structured flag or case-insensitive title match) */}
+        {!isUser && (() => {
+          const titlePattern = /immediate\s+human\s+help/i;
+          const rec = message.human_support_recommendation || null;
+          const ref = message.referral || null;
+          const isImmediateHumanHelp = Boolean(
+            message.requires_human_support ||
+            message.support_level === 'immediate_human_help' ||
+            rec?.requires_human_support ||
+            ref?.requires_human_support ||
+            titlePattern.test(rec?.title || '') ||
+            titlePattern.test(ref?.title || '')
+          );
+
+          if (isImmediateHumanHelp) {
+            const avoidHousehold = Boolean(rec?.avoid_household_contacts || ref?.avoid_household_contacts);
+            const recommendationText =
+              rec?.recommendation ||
+              ref?.recommendation ||
+              'Connecting with a real person you trust or a qualified mental-health professional can help you right now.';
+            const helplines = [
+              { name: 'Tele-MANAS', number: '14416', purpose: '24/7 Free Govt Mental Health Support' },
+              { name: 'KIRAN', number: '1800-599-0019', purpose: '24/7 Confidential Helpline' },
+              { name: 'Childline', number: '1098', purpose: 'Youth Emergency Support' },
+              { name: 'Emergency', number: '112', purpose: 'Urgent Local Assistance' },
+            ];
+
+            return (
+              <div
+                role="region"
+                aria-label="Immediate Human Help"
+                style={{
+                  marginTop: '12px',
+                  padding: '12px 14px',
+                  backgroundColor: 'var(--butter, #FFE699)',
+                  color: '#16131F',
+                  borderRadius: 'var(--radius-md, 10px)',
+                  border: '2px solid var(--stroke)',
+                }}
+              >
+                <div style={{ fontSize: '12px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                  Immediate Human Help
+                </div>
+                <div style={{ fontSize: '12.5px', fontWeight: 600, marginTop: '4px', lineHeight: 1.45 }}>
+                  {recommendationText}
+                </div>
+                <div style={{ fontSize: '11.5px', marginTop: '6px', lineHeight: 1.4 }}>
+                  {avoidHousehold
+                    ? 'Your safety comes first: reach out to confidential helplines or a safe person outside your household. Nothing is shared automatically.'
+                    : 'You stay in full control of what you share—reach out to a trusted friend, trusted adult, campus counsellor, or use a verified helpline below:'}
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
+                  {helplines.map((h) => (
+                    <a
+                      key={h.number}
+                      href={`tel:${h.number.replace(/[^0-9]/g, '')}`}
+                      title={h.purpose}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        padding: '4px 10px',
+                        borderRadius: 'var(--radius-pill)',
+                        backgroundColor: '#ffffff',
+                        color: '#16131F',
+                        border: '1.5px solid var(--stroke)',
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        textDecoration: 'none',
+                      }}
+                    >
+                      <span>{h.name}: {h.number}</span>
+                    </a>
+                  ))}
+                </div>
               </div>
-            )}
-          </div>
-        )}
+            );
+          }
+
+          if (ref && ref.tier && ref.tier !== 'self_help') {
+            return (
+              <div
+                style={{
+                  marginTop: '10px',
+                  padding: '10px 12px',
+                  backgroundColor: ref.tier === 'escalation' ? 'var(--coral, #FF6B6B)' : 'var(--butter, #FFE699)',
+                  color: '#16131F',
+                  borderRadius: 'var(--radius-md, 10px)',
+                  border: '1.5px solid var(--stroke)',
+                }}
+              >
+                <div style={{ fontSize: '11px', fontWeight: 800, textTransform: 'uppercase' }}>
+                  {ref.tier === 'escalation' ? '⚠️ Emergency Resource' : '🌱 Professional Support Referral'}
+                </div>
+                <div style={{ fontSize: '12px', fontWeight: 600, marginTop: '2px' }}>
+                  {ref.recommendation}
+                </div>
+                {ref.contact && (
+                  <div style={{ fontSize: '11px', fontWeight: 700, marginTop: '4px', padding: '3px 8px', backgroundColor: '#ffffff', borderRadius: '4px', border: '1px solid var(--stroke)' }}>
+                    📞 {ref.contact}
+                  </div>
+                )}
+              </div>
+            );
+          }
+
+          return null;
+        })()}
 
         {/* Confirmation Question Pill */}
         {!isUser && message.confirmation_question && (

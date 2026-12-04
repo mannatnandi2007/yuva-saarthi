@@ -245,7 +245,7 @@ export default function Consent({ userSession, onAccept, onNavigate, hasReadPoli
               }}
             />
             <span>
-              I consent to processing my messages to receive supportive, empathetic conversational guidance with Yusa.
+              I consent to processing my messages to receive supportive, empathetic conversational guidance with Yuva Saarthi AI Assistant.
             </span>
           </label>
         </div>

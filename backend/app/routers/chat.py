@@ -251,6 +251,9 @@ async def chat(
         forward_plan=getattr(result, "forward_plan", None),
         degraded=result.degraded,
         escalation_interrupted=getattr(result, "escalation_interrupted", False),
+        requires_human_support=bool(getattr(result, "requires_human_support", False)),
+        support_level=getattr(result, "support_level", None),
+        human_support_recommendation=getattr(result, "human_support_recommendation", None),
     )
 
 

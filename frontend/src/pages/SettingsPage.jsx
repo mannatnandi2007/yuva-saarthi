@@ -140,7 +140,7 @@ export default function SettingsPage({ userSession, onLogout, isDark, onToggleTh
           <h2 style={{ fontSize: '1.05rem' }}>Safety &amp; Escalation Notice</h2>
         </div>
         <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)' }}>
-          Every message is screened for acute self-harm or abuse indicators. When high risk is detected, national helplines (Tele-MANAS 14416, Emergency 112) appear immediately. Outbound guardian calls run only when explicitly enabled on the server and consented by you.
+          Every message is screened for acute self-harm or abuse indicators. When high risk is detected, national helplines (Tele-MANAS 14416, KIRAN 1800-599-0019, Emergency 112) appear immediately and we encourage reaching out to a trusted person in person. Your conversations stay private and we never contact anyone automatically.
         </p>
       </section>
 

@@ -1,6 +1,6 @@
 /**
  * Yuva Saarthi — Mood Pill Component
- * Displays empathetic real-time emotional resonance badge below 3D mascot.
+ * Displays empathetic real-time emotional resonance badge.
  * Fully wired to Emotion Engine with support for distressed, stressed, anxious, sad, angry, etc.
  */
 
@@ -13,7 +13,7 @@ export function MoodPill({ mood = 'normal', className = '' }) {
 
   return (
     <div
-      className={`yusa-mood-pill ${className}`}
+      className={`mood-resonance-pill ${className}`}
       role="status"
       aria-label={`Current emotional companion resonance is ${meta.label}`}
       style={{

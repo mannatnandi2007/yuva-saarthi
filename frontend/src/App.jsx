@@ -25,6 +25,7 @@ import ChatHistory from './pages/ChatHistory.jsx';
 import DailyCheckin from './pages/DailyCheckin.jsx';
 import WellnessTools from './pages/WellnessTools.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
+import SharedSummaryPage from './pages/SharedSummaryPage.jsx';
 
 const PAGE_TITLES = {
   dashboard: 'Home',
@@ -35,10 +36,30 @@ const PAGE_TITLES = {
   settings: 'Settings',
 };
 
-const PUBLIC_PAGES = ['landing', 'signin', 'signup'];
+const PUBLIC_PAGES = ['landing', 'signin', 'signup', 'public_share'];
+
+function extractShareTokenFromLocation() {
+  if (typeof window === 'undefined') return null;
+  try {
+    const path = window.location.pathname || '';
+    if (path.startsWith('/share/')) {
+      const raw = path.slice('/share/'.length).replace(/\/+$/, '');
+      return raw ? decodeURIComponent(raw) : '';
+    }
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('share')) {
+      return params.get('share') || '';
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
 
 export default function App() {
   const { isDark, toggleTheme } = useTheme();
+
+  const [shareToken, setShareToken] = useState(() => extractShareTokenFromLocation());
 
   const [userSession, setUserSession] = useState(() => {
     try {
@@ -50,6 +71,9 @@ export default function App() {
   });
 
   const [currentPage, setCurrentPage] = useState(() => {
+    if (extractShareTokenFromLocation() !== null) {
+      return 'public_share';
+    }
     try {
       const saved = storage.getSync('user_session') || storage.getSync('yuvaa_user_session');
       return saved ? 'dashboard' : 'landing';
@@ -75,7 +99,22 @@ export default function App() {
     deleteSession,
     bulkDeleteSessions,
     fetchSessions,
-  } = useSessions();
+  } = useSessions({ enabled: Boolean(userSession) });
+
+  useEffect(() => {
+    const onPopState = () => {
+      const tokenFromUrl = extractShareTokenFromLocation();
+      if (tokenFromUrl !== null) {
+        setShareToken(tokenFromUrl);
+        setCurrentPage('public_share');
+      } else {
+        setShareToken(null);
+        setCurrentPage(userSession ? 'dashboard' : 'landing');
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [userSession]);
 
   useEffect(() => {
     const onResize = () => {
@@ -115,8 +154,9 @@ export default function App() {
   }, [userSession]);
 
   const handleAuthSuccess = (data) => {
+    storage.setItem('user_session', data);
+    storage.setItem('yuvaa_user_session', data);
     setUserSession(data);
-    fetchSessions();
     setCurrentPage('dashboard');
   };
 
@@ -138,6 +178,22 @@ export default function App() {
       return;
     }
     setCurrentPage(page);
+  };
+
+  const handleOpenPublicShare = (token) => {
+    if (typeof window !== 'undefined') {
+      window.history.pushState({}, '', `/share/${encodeURIComponent(token)}`);
+    }
+    setShareToken(token);
+    setCurrentPage('public_share');
+  };
+
+  const handleExitPublicShare = () => {
+    if (typeof window !== 'undefined') {
+      window.history.pushState({}, '', '/');
+    }
+    setShareToken(null);
+    setCurrentPage(userSession ? 'dashboard' : 'landing');
   };
 
   const isPublicView = PUBLIC_PAGES.includes(currentPage);
@@ -207,6 +263,15 @@ export default function App() {
               onAuthSuccess={handleAuthSuccess}
               onGoSignIn={() => setCurrentPage('signin')}
               onBackHome={() => setCurrentPage('landing')}
+              isDark={isDark}
+              onToggleTheme={toggleTheme}
+            />
+          )}
+
+          {currentPage === 'public_share' && (
+            <SharedSummaryPage
+              token={shareToken}
+              onGoHome={handleExitPublicShare}
               isDark={isDark}
               onToggleTheme={toggleTheme}
             />
@@ -289,6 +354,7 @@ export default function App() {
                     handleNavigate('chat');
                   }}
                   onNavigate={handleNavigate}
+                  onOpenPublicShare={handleOpenPublicShare}
                 />
               )}
 

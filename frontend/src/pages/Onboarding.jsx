@@ -1,14 +1,13 @@
 /**
  * Yuva Saarthi — Interactive Student Onboarding
  * 3-step introductory flow:
- * 1. Meet Yusa (your companion)
+ * 1. Meet Yuva Saarthi AI Assistant
  * 2. Privacy & Safety Guarantee (DPDP Act)
  * 3. Initial Baseline Mood Check-in -> Leads straight to Chat
  */
 
 import React, { useState } from 'react';
 import { ArrowRight, CheckCircle2, Shield, Heart, Sparkles, MessageCircle, Lock } from 'lucide-react';
-import YusaCompanion from '../components/YusaCompanion';
 import { moodApi } from '../api/client';
 
 export default function Onboarding({ onComplete, onNavigate }) {
@@ -76,17 +75,31 @@ export default function Onboarding({ onComplete, onNavigate }) {
           padding: '32px',
         }}
       >
-        {/* STEP 1: Meet Yusa */}
+        {/* STEP 1: Meet Yuva Saarthi AI Assistant */}
         {step === 1 && (
           <div style={{ textAlign: 'center' }}>
-            <YusaCompanion mood="happy" size={170} showBubble={true} customMessage="Namaste! I'm Yusa, your safe space." />
-            
-            <h1 style={{ margin: '18px 0 8px', fontSize: '26px', fontWeight: 900, fontFamily: 'var(--font-heading)' }}>
+            <div
+              style={{
+                width: '72px',
+                height: '72px',
+                borderRadius: '20px',
+                backgroundColor: 'var(--primary-soft, rgba(59, 130, 246, 0.14))',
+                border: '1.5px solid var(--stroke)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                margin: '0 auto 12px',
+              }}
+            >
+              <Sparkles size={32} color="var(--primary, #3B82F6)" />
+            </div>
+
+            <h1 style={{ margin: '10px 0 8px', fontSize: '26px', fontWeight: 900, fontFamily: 'var(--font-heading)' }}>
               Welcome to Yuva Saarthi
             </h1>
             <p style={{ margin: '0 auto 24px', maxWidth: '440px', fontSize: '14px', lineHeight: '1.6', color: 'var(--text-muted)' }}>
               College can feel intense — exams, hostel life, breakups, and constant pressure. 
-              Yusa is your private companion who listens in English and Hinglish without judgment.
+              Yuva Saarthi AI Assistant is your private conversational support system that listens in English and Hinglish without judgment.
             </p>
 
             <button

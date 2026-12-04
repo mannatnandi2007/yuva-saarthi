@@ -6,7 +6,8 @@
 # to reference when integrating.
 
 from enum import Enum
-from pydantic import BaseModel, Field, ConfigDict
+import uuid
+from pydantic import BaseModel, Field, ConfigDict, field_validator
 from typing import Optional, List, Dict, Any
 from datetime import datetime
 
@@ -31,7 +32,7 @@ class UserProfile(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     id: str
-    phone: str
+    phone: Optional[str] = None
     age_band: Optional[str] = None
     created_at: Optional[datetime] = None
 
@@ -157,6 +158,9 @@ class ChatResponse(BaseModel):
     forward_plan: Optional[List[str]] = None
     degraded: Optional[bool] = False
     escalation_interrupted: Optional[bool] = False
+    requires_human_support: Optional[bool] = False
+    support_level: Optional[str] = None
+    human_support_recommendation: Optional[Dict[str, Any]] = None
 
 
 # ---------------------------------------------------------------------------
@@ -229,4 +233,115 @@ class MessageHistoryItem(BaseModel):
     mood: Optional[str] = "normal"
     mood_confidence: Optional[float] = None
     created_at: datetime
+
+
+# ---------------------------------------------------------------------------
+# Share Summary Links
+# ---------------------------------------------------------------------------
+
+class ShareSummaryGenerateRequest(BaseModel):
+    """Request body for POST /share/summary/generate"""
+    session_id: Optional[str] = Field(None, description="Optional chat session UUID to summarize")
+
+    @field_validator("session_id")
+    @classmethod
+    def validate_session_uuid(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("session_id must be a valid UUID, not empty.")
+        try:
+            parsed = uuid.UUID(cleaned)
+        except ValueError as exc:
+            raise ValueError("Invalid UUID format for session_id.") from exc
+        if str(parsed) != cleaned.lower():
+            raise ValueError("Invalid UUID format for session_id.")
+        return cleaned.lower()
+
+
+class ShareSummaryGenerateResponse(BaseModel):
+    """Response for POST /share/summary/generate"""
+    title: str
+    summary_text: str
+    source: str  # 'session' | 'weekly_mood'
+
+
+class ShareSummaryCreateRequest(BaseModel):
+    """Request body for POST /share/summary"""
+    summary_text: str = Field(
+        ...,
+        min_length=1,
+        max_length=10000,
+        description="Summary content to share (1 to 10,000 characters)",
+    )
+    title: Optional[str] = Field(None, max_length=200)
+    session_id: Optional[str] = Field(None, description="Optional chat session UUID")
+    expires_in_hours: Optional[int] = Field(
+        24,
+        ge=1,
+        le=720,
+        description="Hours until link expires (1 to 720; null for non-expiring)",
+    )
+
+    @field_validator("summary_text")
+    @classmethod
+    def validate_non_whitespace_summary(cls, v: str) -> str:
+        if not v or not v.strip():
+            raise ValueError("summary_text must not be empty or whitespace-only.")
+        return v
+
+    @field_validator("session_id")
+    @classmethod
+    def validate_session_uuid(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("session_id must be a valid UUID, not empty.")
+        try:
+            parsed = uuid.UUID(cleaned)
+        except ValueError as exc:
+            raise ValueError("Invalid UUID format for session_id.") from exc
+        if str(parsed) != cleaned.lower():
+            raise ValueError("Invalid UUID format for session_id.")
+        return cleaned.lower()
+
+
+class ShareSummaryCreateResponse(BaseModel):
+    """Response for POST /share/summary"""
+    id: str
+    token: str
+    share_url: str
+    title: str
+    summary_text: str
+    expires_at: Optional[datetime] = None
+    created_at: datetime
+
+
+class PublicSharedSummaryResponse(BaseModel):
+    """Sanitized public view for GET /share/{token} (no PII)"""
+    id: str
+    title: str
+    summary_text: str
+    created_at: datetime
+    expires_at: Optional[datetime] = None
+
+
+class ShareSummaryListItem(BaseModel):
+    """Owner list item for GET /share"""
+    id: str
+    title: str
+    summary_text: str
+    revoked: bool = False
+    expires_at: Optional[datetime] = None
+    created_at: datetime
+
+
+class ShareRevokeResponse(BaseModel):
+    """Response for DELETE /share/{share_id}"""
+    success: bool
+    id: str
+    revoked: bool
+    message: str
 

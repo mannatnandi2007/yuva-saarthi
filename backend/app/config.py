@@ -24,8 +24,8 @@ class Settings(BaseSettings):
     groq_api_key: Optional[str] = None
 
     # LLM Model Configuration (Phase 2)
-    gemini_model: str = "gemini-2.5-flash"
-    gemini_fallback_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-4-hydrogen"
+    gemini_fallback_model: str = "gemini-3.5-flash-lite"
     groq_model: str = "qwen/qwen3.8-27b"
 
     # Optional Third Provider (OpenAI-compatible)
@@ -33,11 +33,6 @@ class Settings(BaseSettings):
     openai_compat_url: Optional[str] = None
     openai_compat_key: Optional[str] = None
     openai_compat_model: Optional[str] = None
-
-    # Telephony: Bland AI voice escalation (NOT Twilio)
-    # Default is DRY-RUN mode (ENABLE_REAL_CALLS=false)
-    bland_ai_key: Optional[str] = None
-    enable_real_calls: bool = False
 
     # LangGraph Settings
     langgraph_checkpointer: str = "memory"  # 'memory' | 'postgres'

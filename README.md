@@ -2,7 +2,7 @@
 
 **Yuva Saarthi** ("Youth Companion") is an India-first AI youth mental well-being and crisis intervention web application designed specifically for college students and teenagers (ages 13–24).
 
-The platform combines empathetic conversational support, psychiatrist-designed self-assessment and daily grading, proactive clinical safeguards, natural code-switched Hinglish dialogue, interactive 3D WebGL visuals (Three.js Yusa mascot), and automated emergency voice escalation via Bland AI.
+The platform combines empathetic conversational support, psychiatrist-designed self-assessment and daily grading, proactive clinical safeguards, natural code-switched Hinglish dialogue, a Liquid Glass conversational support system (Yuva Saarthi AI Assistant), and privacy-first Immediate Human Help recommendations with verified Indian helplines.
 
 ---
 
@@ -100,8 +100,8 @@ flowchart TD
 - **Pages Delivered:**
   - `Landing`: Feature overview, safety guarantees, and onboarding CTA.
   - `Signup & Consent`: Phone/email verification, DPDP consent disclosures.
-  - `Onboarding`: 3-step introduction to Yusa, privacy guarantee, and baseline check-in.
-  - `Chat`: Full multi-turn conversation with 3D Yusa mascot stage, confirmation pills, referral cards, and forward-looking action steps.
+  - `Onboarding`: 3-step introduction to the Yuva Saarthi AI Assistant, privacy guarantee, and baseline check-in.
+  - `Chat`: Full multi-turn conversation with the Conversational Support System, confirmation pills, Immediate Human Help recommendation cards, and forward-looking action steps.
   - `Dashboard`: 1-10 mood gauge, 7-day interactive trend visualizer, check-in streak, and coping toolkits (5-4-3-2-1 grounding modal, box breathing visual pacer).
   - `Daily Check-In`: Dedicated 1-10 slider and tag check-in page.
   - `Weekly Report`: Detailed 7-day clinical synthesis and trend report.

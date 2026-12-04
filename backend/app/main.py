@@ -3,7 +3,7 @@
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.routers import auth, chat, risk, escalation, rag, users, health, mood, settings as settings_router
+from app.routers import auth, chat, risk, rag, users, health, mood, share, settings as settings_router
 from app.config import settings
 
 settings.validate_production_security()
@@ -29,9 +29,9 @@ app.include_router(auth.router)
 app.include_router(chat.router)
 app.include_router(mood.router)
 app.include_router(risk.router)
-app.include_router(escalation.router)
 app.include_router(rag.router)
 app.include_router(users.router)
+app.include_router(share.router)
 app.include_router(settings_router.router)
 app.include_router(health.router)
 

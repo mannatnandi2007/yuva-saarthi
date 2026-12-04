@@ -118,4 +118,13 @@ export const settingsApi = {
   deleteData: (confirm) => apiClient.post('/settings/delete-data', { confirm_delete: confirm }),
 };
 
+export const shareApi = {
+  generateSummary: (payload = {}) => apiClient.post('/share/summary/generate', payload),
+  createShareLink: (payload) => apiClient.post('/share/summary', payload),
+  listShares: () => apiClient.get('/share'),
+  revokeShare: (shareId) => apiClient.delete(`/share/${encodeURIComponent(shareId)}`),
+  getPublicSummary: (token) =>
+    axios.get(`${API_BASE_URL}/share/${encodeURIComponent(token)}`, { timeout: 15000 }),
+};
+
 export default apiClient;
