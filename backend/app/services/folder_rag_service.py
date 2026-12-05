@@ -23,7 +23,7 @@ from typing import List, Dict, Any, Optional
 
 import numpy as np
 
-from app.supabase_client import supabase
+from app.supabase_client import supabase, get_supabase_service_client
 
 logger = logging.getLogger(__name__)
 
@@ -857,8 +857,9 @@ def search_supabase_rag(
             normalize_embeddings=True
         )[0]
 
-        # Call Supabase pgvector RPC function
-        response = supabase.rpc(
+        # Call restricted Supabase pgvector RPC using backend service-role client when configured
+        rag_client = get_supabase_service_client() or supabase
+        response = rag_client.rpc(
             "match_rag_documents",
             {
                 "query_embedding": query_embedding.tolist(),
@@ -877,10 +878,16 @@ def search_supabase_rag(
         return results
 
     except Exception as e:
-        logger.error(
-            "[SUPABASE RAG] Vector search failed: %s",
-            e
-        )
+        err_str = str(e)
+        if "42501" in err_str or "permission denied" in err_str.lower():
+            logger.warning(
+                "[SUPABASE RAG] match_rag_documents RPC requires backend SUPABASE_SERVICE_ROLE_KEY; falling back to local RAG."
+            )
+        else:
+            logger.error(
+                "[SUPABASE RAG] Vector search failed: %s",
+                e
+            )
         return []
 
 # ---------------------------------------------------------------------------

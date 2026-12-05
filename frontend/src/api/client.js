@@ -118,6 +118,11 @@ export const settingsApi = {
   deleteData: (confirm) => apiClient.post('/settings/delete-data', { confirm_delete: confirm }),
 };
 
+export const healthApi = {
+  getDbStatus: () => apiClient.get('/health/db'),
+  getLlmStatus: () => apiClient.get('/health/llm'),
+};
+
 export const shareApi = {
   generateSummary: (payload = {}) => apiClient.post('/share/summary/generate', payload),
   createShareLink: (payload) => apiClient.post('/share/summary', payload),

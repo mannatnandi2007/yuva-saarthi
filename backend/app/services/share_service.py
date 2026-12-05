@@ -11,13 +11,14 @@ import jwt
 from fastapi import HTTPException, status
 
 from app.config import settings
-from app.supabase_client import supabase, is_supabase_configured
+from app.supabase_client import supabase, is_supabase_configured, get_supabase_service_client
 from app.services.mood_service import compute_weekly_mood_summary
 from app.services.summary_service import get_session_summary, generate_rolling_summary
 from app.services.chat_service import (
     _IN_MEMORY_SESSIONS,
     _IN_MEMORY_MESSAGES,
     get_message_history,
+    validate_session_ownership,
 )
 
 logger = logging.getLogger(__name__)
@@ -97,15 +98,45 @@ def create_share_token(share_id: str, expires_at: Optional[datetime] = None) -> 
     return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
 
 
+def _get_share_db_client():
+    return get_supabase_service_client() or supabase
+
+
+def _raise_share_db_error(operation: str, exc: Exception) -> None:
+    err_str = str(exc)
+    err_lower = err_str.lower()
+    logger.error("Supabase %s failed on shared_summaries: %s", operation, err_str)
+    if "PGRST205" in err_str or "could not find the table" in err_lower:
+        detail = (
+            "Cloud database table 'shared_summaries' is missing on Supabase. "
+            "Apply pending migration 20261205010000_share_summaries.sql."
+        )
+    elif (
+        "42501" in err_str
+        or "row-level security" in err_lower
+        or "permission denied" in err_lower
+        or "401" in err_str
+        or "403" in err_str
+    ):
+        detail = (
+            "Cloud database access to RLS-protected 'shared_summaries' requires "
+            "a backend SUPABASE_SERVICE_ROLE_KEY."
+        )
+    else:
+        detail = f"Cloud database error during share {operation}. Please check Supabase connection."
+    raise HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail=detail,
+    )
+
+
 def get_share_record_by_id(share_id: str) -> Optional[Dict[str, Any]]:
     """Fetch a share record by UUID from Supabase (if configured) or in-memory store."""
-    if share_id in _IN_MEMORY_SHARES:
-        return _IN_MEMORY_SHARES[share_id]
-
     if is_supabase_configured():
         try:
             res = (
-                supabase.table("shared_summaries")
+                _get_share_db_client()
+                .table("shared_summaries")
                 .select("*")
                 .eq("id", share_id)
                 .single()
@@ -115,9 +146,13 @@ def get_share_record_by_id(share_id: str) -> Optional[Dict[str, Any]]:
                 _IN_MEMORY_SHARES[share_id] = res.data
                 return res.data
         except Exception as exc:
-            logger.debug("Supabase lookup failed for share %s: %s", share_id, exc)
+            err_str = str(exc)
+            if "PGRST116" in err_str or "0 rows" in err_str:
+                return None
+            _raise_share_db_error("lookup", exc)
+        return None
 
-    return None
+    return _IN_MEMORY_SHARES.get(share_id)
 
 
 def validate_share_token(
@@ -273,8 +308,9 @@ def create_share_link(
                 detail="Invalid session_id UUID format.",
             )
         clean_session_id = session_id.strip().lower()
-        # Verify ownership if the session exists in memory
-        if clean_session_id in _IN_MEMORY_SESSIONS:
+        if is_supabase_configured():
+            validate_session_ownership(clean_session_id, str(user_id))
+        elif clean_session_id in _IN_MEMORY_SESSIONS:
             owner = str(_IN_MEMORY_SESSIONS[clean_session_id].get("user_id", ""))
             if owner and owner != str(user_id):
                 raise HTTPException(
@@ -307,11 +343,11 @@ def create_share_link(
 
     if is_supabase_configured():
         try:
-            res = supabase.table("shared_summaries").insert(record).execute()
+            res = _get_share_db_client().table("shared_summaries").insert(record).execute()
             if res.data:
                 record = res.data[0]
         except Exception as exc:
-            logger.debug("Supabase share insert failed (%s); storing in-memory.", exc)
+            _raise_share_db_error("create", exc)
 
     _IN_MEMORY_SHARES[share_id] = record
     token = create_share_token(share_id=share_id, expires_at=expires_at_dt)
@@ -329,23 +365,22 @@ def list_user_shares(user_id: str) -> List[Dict[str, Any]]:
     if is_supabase_configured():
         try:
             res = (
-                supabase.table("shared_summaries")
+                _get_share_db_client()
+                .table("shared_summaries")
                 .select("*")
                 .eq("user_id", str(user_id))
                 .order("created_at", desc=True)
                 .execute()
             )
-            records = res.data or []
+            return res.data or []
         except Exception as exc:
-            logger.debug("Supabase list_user_shares failed (%s); reading memory.", exc)
+            _raise_share_db_error("list", exc)
 
-    if not records:
-        records = [
-            r for r in _IN_MEMORY_SHARES.values()
-            if str(r.get("user_id")) == str(user_id)
-        ]
-        records.sort(key=lambda r: r.get("created_at", ""), reverse=True)
-
+    records = [
+        r for r in _IN_MEMORY_SHARES.values()
+        if str(r.get("user_id")) == str(user_id)
+    ]
+    records.sort(key=lambda r: r.get("created_at", ""), reverse=True)
     return records
 
 
@@ -371,13 +406,19 @@ def revoke_share_link(share_id: str, user_id: str) -> Dict[str, Any]:
             detail="Access denied: you do not own this share link.",
         )
 
-    record["revoked"] = True
-    _IN_MEMORY_SHARES[clean_id] = record
-
     if is_supabase_configured():
         try:
-            supabase.table("shared_summaries").update({"revoked": True}).eq("id", clean_id).execute()
+            (
+                _get_share_db_client()
+                .table("shared_summaries")
+                .update({"revoked": True})
+                .eq("id", clean_id)
+                .eq("user_id", str(user_id))
+                .execute()
+            )
         except Exception as exc:
-            logger.debug("Supabase revoke failed (%s); updated in-memory.", exc)
+            _raise_share_db_error("revoke", exc)
 
+    record["revoked"] = True
+    _IN_MEMORY_SHARES[clean_id] = record
     return record

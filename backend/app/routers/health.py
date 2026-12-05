@@ -8,6 +8,7 @@ import logging
 from fastapi import APIRouter, status
 
 from app.config import settings, is_gemini_available, get_gemini_cooldown_remaining
+from app.supabase_client import check_supabase_health
 
 logger = logging.getLogger(__name__)
 
@@ -109,3 +110,21 @@ def health_llm():
             "available": groq_configured,
         },
     }
+
+
+# ---------------------------------------------------------------------------
+# GET /health/db
+# ---------------------------------------------------------------------------
+
+@router.get(
+    "/db",
+    status_code=status.HTTP_200_OK,
+    summary="Cloud Database (Supabase) live read-only health check",
+    description=(
+        "Verifies Supabase configuration, live REST/Auth connectivity, and required "
+        "table/column/RPC readiness via read-only probes without exposing any URLs or keys."
+    ),
+)
+def health_db():
+    """Return live Supabase connection and schema status without exposing secrets."""
+    return check_supabase_health()

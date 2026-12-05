@@ -250,20 +250,33 @@ def list_sessions(user_id: str, limit: int = 50, offset: int = 0) -> List[dict]:
     if not is_supabase_configured():
         return _list_in_memory_sessions(user_id=user_id, limit=limit, offset=offset)
     try:
-        result = (
-            supabase.table("sessions")
-            .select("id, user_id, started_at, summary_snapshot")
-            .eq("user_id", user_id)
-            .order("started_at", desc=True)
-            .execute()
-        )
+        try:
+            result = (
+                supabase.table("sessions")
+                .select("id, user_id, started_at, summary_snapshot, heading")
+                .eq("user_id", user_id)
+                .order("started_at", desc=True)
+                .execute()
+            )
+        except Exception as col_err:
+            if "heading" in str(col_err).lower() or "42703" in str(col_err):
+                result = (
+                    supabase.table("sessions")
+                    .select("id, user_id, started_at, summary_snapshot")
+                    .eq("user_id", user_id)
+                    .order("started_at", desc=True)
+                    .execute()
+                )
+            else:
+                raise
         rows = result.data or []
         if offset > 0 or len(rows) > limit:
             rows = rows[offset:offset + limit]
 
         for r in rows:
             snapshot = r.get("summary_snapshot")
-            r["heading"] = generate_chat_heading(summary=snapshot)
+            if not r.get("heading"):
+                r["heading"] = generate_chat_heading(summary=snapshot)
         return rows
     except Exception as e:
         logger.warning("list_sessions DB error for user %s (%s); falling back to memory.", user_id, e)
@@ -738,8 +751,8 @@ async def send_chat_message(
             save_session_summary(session_id, full_snapshot)
             try:
                 supabase.table("sessions").update({"heading": derived_heading}).eq("id", session_id).execute()
-            except Exception:
-                pass
+            except Exception as head_err:
+                logger.warning("Could not persist sessions.heading for %s: %s", session_id, head_err)
         except Exception as sum_err:
             logger.debug("Background summary update error: %s", sum_err)
 

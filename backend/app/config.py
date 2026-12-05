@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     # Supabase Setup
     supabase_url: str = "https://placeholder.supabase.co"
     supabase_key: str = "placeholder-key"
+    # Backend-only service-role / secret key (required for RLS-protected tables & restricted RPCs)
+    supabase_service_role_key: Optional[str] = None
     
     # LLM Settings (Primary: Gemini, Auto-fallback: Groq Cloud)
     llm_api_key: Optional[str] = None
