@@ -7,7 +7,7 @@ import re
 import logging
 from typing import Optional, Dict
 
-from app.config import settings, is_gemini_available, trip_gemini_cooldown
+from app.config import settings, is_gemini_available, trip_gemini_cooldown, get_gemini_endpoint
 from app.supabase_client import supabase, is_supabase_configured
 
 logger = logging.getLogger(__name__)
@@ -59,7 +59,7 @@ def generate_rolling_summary(
                 settings.gemini_fallback_model,
             ]
             for model_name in ACTIVE_MODELS:
-                endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={gemini_key}"
+                endpoint = get_gemini_endpoint(model_name, gemini_key)
                 payload = {
                     "contents": [{
                         "parts": [{"text": f"{SUMMARY_SYSTEM_PROMPT}\n\n{turn_context}"}]

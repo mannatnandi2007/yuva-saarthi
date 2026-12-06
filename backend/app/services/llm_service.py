@@ -30,6 +30,7 @@ from app.config import (
     is_gemini_available,
     trip_gemini_cooldown,
     get_gemini_cooldown_remaining,
+    get_gemini_endpoint,
 )
 from app.schemas import StructuredTurnOutput
 from app.services.pre_filter import check_message_tripwire
@@ -273,7 +274,7 @@ async def _call_gemini_turn(
     }
 
     for model in models:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+        url = get_gemini_endpoint(model, api_key)
         for attempt in range(2):  # 1 retry on 5xx or timeout
             try:
                 resp = await client.post(url, json=payload)

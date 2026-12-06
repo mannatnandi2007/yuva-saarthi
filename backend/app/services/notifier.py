@@ -27,8 +27,13 @@ logger = logging.getLogger(__name__)
 # Configuration
 # ---------------------------------------------------------------------------
 
-NOTIFY_CHANNELS_ENV = os.environ.get("NOTIFY_CHANNELS", "")
-NOTIFY_DRY_RUN = os.environ.get("NOTIFY_DRY_RUN", "true").lower() in ("true", "1", "yes")
+from app.config import settings
+
+NOTIFY_CHANNELS_ENV = os.environ.get("NOTIFY_CHANNELS", settings.notify_channels or "")
+NOTIFY_DRY_RUN = (
+    os.environ.get("NOTIFY_DRY_RUN", str(settings.notify_dry_run)).lower()
+    in ("true", "1", "yes")
+)
 
 # Rate limiting: at most one alert round per user per 15 minutes
 RATE_LIMIT_SECONDS = 15 * 60
@@ -382,6 +387,171 @@ class EmailChannel(Channel):
 
 
 # ---------------------------------------------------------------------------
+# Twilio Channels (SMS & Voice Call via REST API)
+# ---------------------------------------------------------------------------
+
+def _normalize_e164(phone: str) -> str:
+    """Normalize a phone number to E.164 format (defaults 10-digit numbers to +91)."""
+    import re
+    raw = (phone or "").strip()
+    if raw.startswith("+") and len(re.sub(r"\D", "", raw)) >= 10:
+        return "+" + re.sub(r"\D", "", raw)
+    digits = re.sub(r"\D", "", raw)
+    if len(digits) == 10:
+        return f"+91{digits}"
+    if len(digits) > 10:
+        return f"+{digits}"
+    return raw
+
+
+def _get_twilio_creds():
+    sid = os.environ.get("TWILIO_ACCOUNT_SID") or settings.twilio_account_sid or ""
+    token = os.environ.get("TWILIO_AUTH_TOKEN") or settings.twilio_auth_token or ""
+    from_num = os.environ.get("TWILIO_FROM_NUMBER") or settings.twilio_from_number or ""
+    return sid, token, from_num
+
+
+def _send_twilio_rest(
+    channel_name: str,
+    endpoint_resource: str,
+    recipient: Dict[str, Any],
+    form_data: Dict[str, str],
+    dry_run: bool,
+    dry_run_preview: str,
+    whatsapp: bool = False,
+) -> NotifyResult:
+    """Shared Twilio REST API dispatcher for SMS, WhatsApp Sandbox, and Voice Calls."""
+    phone = recipient.get("phone") or os.environ.get("TWILIO_TEST_TO_NUMBER") or settings.twilio_test_to_number or ""
+    contact_id = str(recipient.get("id", "unknown"))
+    if not phone:
+        return NotifyResult(channel=channel_name, contact_id=contact_id, success=False, error="No phone number provided")
+
+    to_e164 = _normalize_e164(phone)
+    sid, token, from_num = _get_twilio_creds()
+    if whatsapp:
+        to_val = to_e164 if to_e164.startswith("whatsapp:") else f"whatsapp:{to_e164}"
+        wa_from = os.environ.get("TWILIO_WHATSAPP_FROM") or settings.twilio_whatsapp_from or "whatsapp:+14155238886"
+        from_val = wa_from if wa_from.startswith("whatsapp:") else f"whatsapp:{_normalize_e164(wa_from)}"
+    else:
+        to_val = to_e164
+        from_val = _normalize_e164(from_num)
+
+    if dry_run:
+        logger.info("[NOTIFY DRY-RUN] %s to %s: %s", channel_name, to_val, dry_run_preview)
+        return NotifyResult(
+            channel=channel_name,
+            contact_id=contact_id,
+            success=True,
+            provider_message_id=f"dry-run-{uuid.uuid4().hex[:8]}",
+            dry_run=True,
+        )
+
+    if not (sid and token and from_val):
+        return NotifyResult(
+            channel=channel_name,
+            contact_id=contact_id,
+            success=False,
+            error="Twilio credentials not configured",
+        )
+
+    try:
+        import httpx
+        payload = {"To": to_val, "From": from_val, **form_data}
+        resp = httpx.post(
+            f"https://api.twilio.com/2010-04-01/Accounts/{sid}/{endpoint_resource}.json",
+            auth=(sid, token),
+            data=payload,
+            timeout=15.0,
+        )
+        data = resp.json()
+        if resp.status_code in (200, 201):
+            return NotifyResult(
+                channel=channel_name,
+                contact_id=contact_id,
+                success=True,
+                provider_message_id=data.get("sid", ""),
+            )
+        return NotifyResult(
+            channel=channel_name,
+            contact_id=contact_id,
+            success=False,
+            error=data.get("message", f"HTTP {resp.status_code}"),
+        )
+    except Exception as e:
+        logger.error("[NOTIFY] %s error: %s", channel_name, e)
+        return NotifyResult(channel=channel_name, contact_id=contact_id, success=False, error=str(e))
+
+
+class TwilioSMSChannel(Channel):
+    """Send crisis SMS alerts via Twilio REST API."""
+
+    @property
+    def name(self) -> str:
+        return "twilio_sms"
+
+    def is_configured(self) -> bool:
+        sid, token, from_num = _get_twilio_creds()
+        return bool(sid and token and from_num)
+
+    def send(self, recipient: Dict[str, Any], message_body: str, dry_run: bool = True) -> NotifyResult:
+        return _send_twilio_rest(
+            channel_name=self.name,
+            endpoint_resource="Messages",
+            recipient=recipient,
+            form_data={"Body": message_body},
+            dry_run=dry_run,
+            dry_run_preview=message_body[:80],
+        )
+
+
+class TwilioCallChannel(Channel):
+    """Place automated crisis voice calls via Twilio REST API using inline TwiML."""
+
+    @property
+    def name(self) -> str:
+        return "twilio_call"
+
+    def is_configured(self) -> bool:
+        sid, token, from_num = _get_twilio_creds()
+        return bool(sid and token and from_num)
+
+    def send(self, recipient: Dict[str, Any], message_body: str, dry_run: bool = True) -> NotifyResult:
+        from xml.sax.saxutils import escape
+        twiml = f"<Response><Say voice=\"alice\">{escape(message_body)}</Say></Response>"
+        return _send_twilio_rest(
+            channel_name=self.name,
+            endpoint_resource="Calls",
+            recipient=recipient,
+            form_data={"Twiml": twiml},
+            dry_run=dry_run,
+            dry_run_preview=f"Voice call: {message_body[:70]}",
+        )
+
+
+class TwilioWhatsAppChannel(Channel):
+    """Send crisis alerts via Twilio's FREE WhatsApp Sandbox (no paid Twilio number needed)."""
+
+    @property
+    def name(self) -> str:
+        return "twilio_whatsapp"
+
+    def is_configured(self) -> bool:
+        sid, token, _ = _get_twilio_creds()
+        return bool(sid and token)
+
+    def send(self, recipient: Dict[str, Any], message_body: str, dry_run: bool = True) -> NotifyResult:
+        return _send_twilio_rest(
+            channel_name=self.name,
+            endpoint_resource="Messages",
+            recipient=recipient,
+            form_data={"Body": message_body},
+            dry_run=dry_run,
+            dry_run_preview=message_body[:80],
+            whatsapp=True,
+        )
+
+
+# ---------------------------------------------------------------------------
 # Channel Registry
 # ---------------------------------------------------------------------------
 
@@ -389,6 +559,9 @@ _CHANNEL_REGISTRY: Dict[str, Channel] = {
     "sms_fast2sms": Fast2SMSChannel(),
     "telegram": TelegramChannel(),
     "email": EmailChannel(),
+    "twilio_sms": TwilioSMSChannel(),
+    "twilio_call": TwilioCallChannel(),
+    "twilio_whatsapp": TwilioWhatsAppChannel(),
 }
 
 

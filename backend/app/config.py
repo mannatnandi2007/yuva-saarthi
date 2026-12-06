@@ -52,12 +52,19 @@ class Settings(BaseSettings):
     enable_demo_routes: bool = False
 
     # Phase 5: Multi-Channel Notification Settings
-    notify_channels: str = ""  # Comma-separated: sms_fast2sms,telegram,email
+    notify_channels: str = ""  # Comma-separated: sms_fast2sms,telegram,email,twilio_sms,twilio_call
     notify_dry_run: bool = True  # Default true in dev — logs instead of sending
     fast2sms_api_key: Optional[str] = None
     telegram_bot_token: Optional[str] = None
     email_api_key: Optional[str] = None
     email_from: str = "alerts@yuvasaarthi.in"
+
+    # Twilio Sandbox / SMS, Voice & Free WhatsApp Sandbox
+    twilio_account_sid: Optional[str] = None
+    twilio_auth_token: Optional[str] = None
+    twilio_from_number: Optional[str] = None
+    twilio_whatsapp_from: str = "whatsapp:+14155238886"
+    twilio_test_to_number: Optional[str] = None
 
     # Phase 8: Security, Rate Limiting & Environment Config
     environment: str = "development"  # "development", "staging", "production"
@@ -196,5 +203,12 @@ def trip_groq_cooldown(seconds: float = 45.0) -> None:
 
 def get_groq_cooldown_remaining() -> float:
     return groq_breaker.cooldown_remaining()
+
+
+def get_gemini_endpoint(model: str, api_key: str) -> str:
+    """Return Vertex AI endpoint for AQ.* keys or Google AI Studio endpoint for AIza* keys."""
+    if api_key and api_key.startswith("AQ."):
+        return f"https://aiplatform.googleapis.com/v1/publishers/google/models/{model}:generateContent?key={api_key}"
+    return f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
 
 

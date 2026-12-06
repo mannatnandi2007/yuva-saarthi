@@ -735,6 +735,22 @@ async def send_chat_message(
             action_taken=action_taken,
         )
 
+    # Step 5b: Dispatch emergency notifications (Twilio SMS/Call, Fast2SMS, Telegram, Email) on high risk
+    if final_severity == "high":
+        try:
+            import asyncio
+            asyncio.create_task(
+                asyncio.to_thread(
+                    _trigger_notifications_background,
+                    user_id=user_id,
+                    risk_event_id=risk_event_id,
+                    severity=final_severity,
+                    category=final_category,
+                )
+            )
+        except Exception as notify_err:
+            logger.warning("Could not schedule notification task: %s", notify_err)
+
     # Step 6: Derive conversation heading immediately & update rolling summary asynchronously
     heading = generate_chat_heading(summary=rolling_summary, first_message=message)
 
@@ -826,7 +842,32 @@ def _trigger_notifications_background(
                 pass
 
         if not contacts:
-            logger.info("[NOTIFY] No emergency contacts found for user %s", user_id)
+            # Fallback 1: check in-memory signup session cache for emergency contacts or user phone
+            try:
+                from app.routers.auth import _SESSION_CACHE
+                for cached in _SESSION_CACHE.values():
+                    if str(cached.get("id")) == str(user_id):
+                        if cached.get("emergency_contacts"):
+                            contacts = cached["emergency_contacts"]
+                        elif cached.get("phone"):
+                            contacts = [{"id": f"user-{user_id}", "phone": cached["phone"], "relationship": "Self"}]
+                        break
+            except Exception:
+                pass
+
+        if not contacts:
+            # Fallback 2: user's registered phone in users table or TWILIO_TEST_TO_NUMBER
+            try:
+                ures = supabase.table("users").select("phone").eq("id", user_id).limit(1).execute()
+                if ures.data and ures.data[0].get("phone"):
+                    contacts = [{"id": f"user-{user_id}", "phone": ures.data[0]["phone"], "relationship": "Self"}]
+            except Exception:
+                pass
+            if not contacts and settings.twilio_test_to_number:
+                contacts = [{"id": "sandbox-test", "phone": settings.twilio_test_to_number, "relationship": "Sandbox"}]
+
+        if not contacts:
+            logger.info("[NOTIFY] No emergency contacts or registered phone found for user %s", user_id)
             return
 
         # Fetch user's name for message personalization

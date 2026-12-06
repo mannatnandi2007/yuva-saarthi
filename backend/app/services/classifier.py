@@ -6,7 +6,7 @@ import logging
 from typing import Optional
 from pydantic import BaseModel, Field
 
-from app.config import settings, is_gemini_available, trip_gemini_cooldown
+from app.config import settings, is_gemini_available, trip_gemini_cooldown, get_gemini_endpoint
 from app.services.pre_filter import check_message_tripwire
 
 logger = logging.getLogger(__name__)
@@ -239,7 +239,7 @@ def _call_llm_classifier(message: str, rolling_summary: Optional[str] = None) ->
                 settings.gemini_fallback_model,
             ]
             for model in ACTIVE_MODELS:
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={gemini_key}"
+                url = get_gemini_endpoint(model, gemini_key)
                 payload = {
                     "contents": [{"role": "user", "parts": [{"text": full_prompt}]}],
                     "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1}
