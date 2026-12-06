@@ -57,38 +57,64 @@ def build_context_rich_sms(
     share_first_name: bool = False,
 ) -> str:
     """
-    Build a neutral, context-rich, privacy-preserving SMS alert.
-    Never includes private chat transcripts, exact messages, or AI diagnoses.
+    Build a neutral, bilingual (English + Hindi), privacy-preserving SMS alert.
+    Includes the user's name when consented; never includes chat transcripts or AI diagnoses.
     """
     level = (risk_level or "high").lower()
     greeting = f"Hi {recipient_name.strip()}, " if recipient_name and recipient_name.strip() else ""
-    subject = (
-        f"{user_first_name.strip()}, who selected you as a trusted contact,"
-        if share_first_name and user_first_name and user_first_name.strip()
+    clean_name = user_first_name.strip() if user_first_name and user_first_name.strip() else ""
+    use_name = bool(share_first_name and clean_name)
+
+    en_subject = (
+        f"{clean_name} (who listed you as a trusted contact)"
+        if use_name
         else "The person who selected you as a trusted contact"
+    )
+    hi_subject = (
+        f"{clean_name} (जिन्होंने आपको भरोसेमंद संपर्क चुना है)"
+        if use_name
+        else "जिस व्यक्ति ने आपको अपना भरोसेमंद संपर्क चुना है, उन्हें"
     )
 
     if level == "critical":
-        return (
+        en_text = (
             f"{greeting}YUVA SAARTHI SAFETY ALERT: Yuva Saarthi is an AI-powered mental well-being support platform for students. "
-            f"{subject} may be at immediate risk of self-harm. "
+            f"{en_subject} may be at immediate risk of self-harm. "
             f"Please contact them now, stay with them or arrange for someone trusted to be physically present, "
-            f"and help them access immediate emergency support if they may be in danger. Do not leave them alone if there is an immediate safety concern."
+            f"and seek immediate emergency support if they may be in danger."
         )
+        hi_text = (
+            f"युवा सारथी सुरक्षा सूचना: युवा सारथी छात्रों के मानसिक स्वास्थ्य सहायता का प्लेटफॉर्म है। "
+            f"{hi_subject} को अभी तुरंत सहायता की आवश्यकता हो सकती है। "
+            f"कृपया तुरंत उनसे संपर्क करें, उनके पास रहें या किसी भरोसेमंद व्यक्ति को उनके साथ रहने के लिए कहें, और खतरे की स्थिति में तुरंत आपातकालीन मदद लें।"
+        )
+        return f"{en_text}\n\n{hi_text}"
 
     if level == "high":
-        return (
+        en_text = (
             f"{greeting}YUVA SAARTHI SUPPORT ALERT: Yuva Saarthi is an AI-powered mental well-being support platform for students. "
-            f"{subject} may be experiencing thoughts of self-harm. "
+            f"{en_subject} may be experiencing thoughts of self-harm. "
             f"Please reach out calmly, listen without judgment, check whether they are safe, "
-            f"and help them connect with appropriate professional or emergency support if needed."
+            f"and help them connect with professional or emergency support if needed."
         )
+        hi_text = (
+            f"युवा सारथी सहायता सूचना: युवा सारथी छात्रों के मानसिक स्वास्थ्य सहायता का प्लेटफॉर्म है। "
+            f"{hi_subject} इस समय गहरे तनाव या खुद को नुकसान पहुंचाने के विचारों से गुजर रहे हो सकते हैं। "
+            f"कृपया शांति से उनसे बात करें, उनकी सुरक्षा जांचें और जरूरत होने पर विशेषज्ञ या आपातकालीन सहायता से जोड़ें।"
+        )
+        return f"{en_text}\n\n{hi_text}"
 
-    return (
+    en_text = (
         f"{greeting}YUVA SAARTHI SUPPORT ALERT: Yuva Saarthi is an AI-powered mental well-being support platform for students. "
-        f"Recent interactions suggest that {subject.lower() if not (share_first_name and user_first_name) else subject} may be experiencing significant emotional difficulty. "
-        f"Please check in with them, listen patiently, and offer practical support. If you believe they may be in immediate danger, seek urgent assistance."
+        f"Recent interactions suggest {en_subject} may be experiencing significant emotional difficulty. "
+        f"Please check in with them, listen patiently, and offer practical support."
     )
+    hi_text = (
+        f"युवा सारथी सहायता सूचना: युवा सारथी छात्रों के मानसिक स्वास्थ्य सहायता का प्लेटफॉर्म है। "
+        f"{hi_subject} इस समय काफी भावनात्मक परेशानी में हो सकते हैं। "
+        f"कृपया उनसे बात करें, धैर्य से सुनें और उन्हें सहयोग दें।"
+    )
+    return f"{en_text}\n\n{hi_text}"
 
 
 def _should_suppress_alert(user_id: str, risk_level: str, event_key: Optional[str]) -> Optional[str]:

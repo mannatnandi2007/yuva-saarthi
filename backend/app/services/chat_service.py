@@ -754,6 +754,19 @@ async def send_chat_message(
         if final_category == "abuse" and final_severity == "high":
             safety_assessment["is_abuse"] = True
             safety_assessment["trusted_contact_alert"] = False
+        elif final_severity == "high" and safety_assessment.get("risk_level") not in ("critical", "high"):
+            safety_assessment["risk_level"] = "high"
+            safety_assessment["risk_category"] = "self_harm"
+            safety_assessment["trusted_contact_alert"] = True
+            safety_assessment["requires_immediate_intervention"] = True
+
+        logger.info(
+            "[SAFETY MONITOR] user=%s level=%s category=%s alert=%s",
+            user_id,
+            safety_assessment.get("risk_level"),
+            safety_assessment.get("risk_category"),
+            safety_assessment.get("trusted_contact_alert"),
+        )
 
         if safety_assessment.get("trusted_contact_alert") and safety_assessment.get("risk_level") in ("critical", "high", "elevated"):
             contacts, prefs = get_user_contacts_and_prefs(user_id)
@@ -769,17 +782,16 @@ async def send_chat_message(
                 event_key=str(message_id) if message_id else None,
             )
             logger.info(
-                "[SAFETY ALERT] user=%s level=%s triggered=%s reason=%s",
+                "[SAFETY ALERT] user=%s level=%s sms=%s",
                 user_id,
                 safety_assessment.get("risk_level"),
                 safety_alert_status.get("alert_triggered"),
-                safety_alert_status.get("reason", "dispatched"),
             )
     except Exception as safety_err:
         logger.warning("[SAFETY ALERT PIPELINE] Non-fatal error for user %s: %s", user_id, safety_err)
 
-    # Step 5b: Dispatch emergency notifications (Twilio SMS/Call, Fast2SMS, Telegram, Email) on high risk
-    if final_severity == "high":
+    # Step 5b: Dispatch optional legacy notification channels (Fast2SMS, Telegram, Email) if configured
+    if final_severity == "high" and getattr(settings, "notify_channels", ""):
         try:
             import asyncio
             asyncio.create_task(

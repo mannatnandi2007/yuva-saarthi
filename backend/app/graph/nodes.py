@@ -602,6 +602,8 @@ def escalation_node(state: YuvaSaarthiState) -> Dict[str, Any]:
             "action_taken": "routed_to_helpline",
             "escalation_interrupted": False,
             "mood_score": 1,
+            "llm_provider": "safety_guard",
+            "degraded": False,
             "requires_human_support": True,
             "support_level": "immediate_human_help",
             "human_support_recommendation": human_rec,
@@ -640,6 +642,8 @@ def escalation_node(state: YuvaSaarthiState) -> Dict[str, Any]:
         "action_taken": "routed_to_helpline",
         "escalation_interrupted": True,  # Human-in-the-loop interruption flag
         "mood_score": 1,
+        "llm_provider": "safety_guard",
+        "degraded": False,
         "requires_human_support": True,
         "support_level": "immediate_human_help",
         "human_support_recommendation": human_rec,

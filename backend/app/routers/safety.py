@@ -133,18 +133,7 @@ def get_user_contacts_and_prefs(user_id: str) -> tuple[List[Dict[str, Any]], Dic
             if cres.data is not None:
                 contacts = cres.data
         except Exception:
-            try:
-                cres = (
-                    supabase.table("emergency_contacts")
-                    .select("id, first_name, last_name, phone, relationship, priority_order")
-                    .eq("user_id", user_id)
-                    .order("priority_order", desc=False)
-                    .execute()
-                )
-                if cres.data is not None:
-                    contacts = cres.data
-            except Exception:
-                pass
+            pass
 
     return contacts, prefs
 

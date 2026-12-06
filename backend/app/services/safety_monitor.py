@@ -49,9 +49,11 @@ _SELF_HARM_INTENT_PATTERNS = [
         r"\b(urge|urges)\s+to\s+(cut|hurt|self[- ]?harm)\b",
         r"\b(cut|cutting|burn|burning)\s+my\s+(wrist|skin|arm|arms)\b",
         r"\b(want to die|wish i was dead|better off dead|don'?t want to live)\b",
-        r"\bsuicidal\s+(thoughts|ideation|feelings)\b",
+        r"\b(kill myself|end my life|end it all|overdose)\b",
+        r"\bsuicid\w*\b",
         r"\bkhud\s+ko\s+(cut|nuksan|harm)\b",
         r"\bmarna\s+(chahta|chahti)\b",
+        r"\b(jaan de dunga|jaan de dungi|zindagi khatam)\b",
     ]
 ]
 

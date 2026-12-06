@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     groq_api_key: Optional[str] = None
 
     # LLM Model Configuration (Phase 2)
-    gemini_model: str = "gemini-4-hydrogen"
+    gemini_model: str = "gemini-3.8-flash"
     gemini_fallback_model: str = "gemini-3.5-flash-lite"
     groq_model: str = "qwen/qwen3.8-27b"
 
@@ -207,9 +207,7 @@ def get_groq_cooldown_remaining() -> float:
 
 
 def get_gemini_endpoint(model: str, api_key: str) -> str:
-    """Return Vertex AI endpoint for AQ.* keys or Google AI Studio endpoint for AIza* keys."""
-    if api_key and api_key.startswith("AQ."):
-        return f"https://aiplatform.googleapis.com/v1/publishers/google/models/{model}:generateContent?key={api_key}"
+    """Return Google AI Studio Gemini API endpoint."""
     return f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
 
 

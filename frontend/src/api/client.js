@@ -6,7 +6,8 @@
 import axios from 'axios';
 import { storage } from '../utils/storage.js';
 
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+const DEFAULT_API_HOST = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || `http://${DEFAULT_API_HOST}:8000`;
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
