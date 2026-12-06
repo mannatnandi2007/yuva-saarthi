@@ -132,4 +132,16 @@ export const shareApi = {
     axios.get(`${API_BASE_URL}/share/${encodeURIComponent(token)}`, { timeout: 15000 }),
 };
 
+export const safetyApi = {
+  getContacts: () => apiClient.get('/safety/contacts'),
+  addContact: (payload) => apiClient.post('/safety/contacts', payload),
+  updateContact: (contactId, payload) => apiClient.put(`/safety/contacts/${encodeURIComponent(contactId)}`, payload),
+  deleteContact: (contactId) => apiClient.delete(`/safety/contacts/${encodeURIComponent(contactId)}`),
+  getPreferences: () => apiClient.get('/safety/preferences'),
+  updatePreferences: (payload) => apiClient.put('/safety/preferences', payload),
+  getAlerts: () => apiClient.get('/safety/alerts'),
+  getGatewayStatus: () => apiClient.get('/safety/gateway-status'),
+  sendTestSms: (payload = {}) => apiClient.post('/safety/test-sms', payload),
+};
+
 export default apiClient;

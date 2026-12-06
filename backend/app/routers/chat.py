@@ -254,6 +254,8 @@ async def chat(
         requires_human_support=bool(getattr(result, "requires_human_support", False)),
         support_level=getattr(result, "support_level", None),
         human_support_recommendation=getattr(result, "human_support_recommendation", None),
+        safety_assessment=getattr(result, "safety_assessment", None),
+        safety_alert_status=getattr(result, "safety_alert_status", None),
     )
 
 

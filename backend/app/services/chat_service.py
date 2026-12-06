@@ -50,6 +50,8 @@ class ChatServiceResult:
     requires_human_support: bool = False
     support_level: Optional[str] = None
     human_support_recommendation: Optional[Dict[str, Any]] = None
+    safety_assessment: Optional[Dict[str, Any]] = None
+    safety_alert_status: Optional[Dict[str, Any]] = None
 
 
 # ---------------------------------------------------------------------------
@@ -735,6 +737,47 @@ async def send_chat_message(
             action_taken=action_taken,
         )
 
+    # Step 5b: Safety Monitor + Automated SMSGate Alert Routing
+    safety_assessment = None
+    safety_alert_status = None
+    try:
+        from app.services.safety_monitor import evaluate_message_safety
+        from app.services.alert_manager import process_safety_alert
+        from app.routers.safety import get_user_contacts_and_prefs
+
+        safety_assessment = evaluate_message_safety(
+            current_input=message,
+            turns=turns,
+            rolling_summary=rolling_summary,
+            use_ai_classifier=False,
+        )
+        if final_category == "abuse" and final_severity == "high":
+            safety_assessment["is_abuse"] = True
+            safety_assessment["trusted_contact_alert"] = False
+
+        if safety_assessment.get("trusted_contact_alert") and safety_assessment.get("risk_level") in ("critical", "high", "elevated"):
+            contacts, prefs = get_user_contacts_and_prefs(user_id)
+            safety_alert_status = process_safety_alert(
+                user_id=user_id,
+                safety_result=safety_assessment,
+                contacts=contacts,
+                user_phone=prefs.get("phone"),
+                user_first_name=prefs.get("first_name"),
+                share_first_name=bool(prefs.get("share_first_name_in_alerts", False)),
+                sms_alerts_enabled=bool(prefs.get("sms_alerts_enabled", False)),
+                session_id=session_id,
+                event_key=str(message_id) if message_id else None,
+            )
+            logger.info(
+                "[SAFETY ALERT] user=%s level=%s triggered=%s reason=%s",
+                user_id,
+                safety_assessment.get("risk_level"),
+                safety_alert_status.get("alert_triggered"),
+                safety_alert_status.get("reason", "dispatched"),
+            )
+    except Exception as safety_err:
+        logger.warning("[SAFETY ALERT PIPELINE] Non-fatal error for user %s: %s", user_id, safety_err)
+
     # Step 5b: Dispatch emergency notifications (Twilio SMS/Call, Fast2SMS, Telegram, Email) on high risk
     if final_severity == "high":
         try:
@@ -798,6 +841,8 @@ async def send_chat_message(
         requires_human_support=requires_human_support,
         support_level=support_level,
         human_support_recommendation=human_support_recommendation,
+        safety_assessment=safety_assessment,
+        safety_alert_status=safety_alert_status,
     )
 
 

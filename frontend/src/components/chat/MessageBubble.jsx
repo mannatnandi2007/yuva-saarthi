@@ -208,6 +208,28 @@ export function MessageBubble({ message, isLatest = false }) {
           return null;
         })()}
 
+        {/* Transparent Safety SMS Notification Status */}
+        {!isUser && message.safety_alert_status && message.safety_alert_status.alert_triggered && (
+          <div
+            role="status"
+            style={{
+              marginTop: '8px',
+              padding: '8px 12px',
+              borderRadius: 'var(--radius-md, 10px)',
+              border: '1.5px solid var(--stroke)',
+              backgroundColor: 'var(--surface-2)',
+              fontSize: '11.5px',
+              lineHeight: 1.4,
+              color: 'var(--text)',
+            }}
+          >
+            <strong>Trusted Contact Safety Alert:</strong>{' '}
+            {message.safety_alert_status.any_accepted
+              ? 'A privacy-preserving safety SMS alert was submitted to your authorized trusted contact(s) without sharing your chat messages.'
+              : 'Attempted to notify your authorized trusted contact(s), but the SMS gateway could not deliver right now. Please reach out to a trusted person or helpline directly.'}
+          </div>
+        )}
+
         {/* Confirmation Question Pill */}
         {!isUser && message.confirmation_question && (
           <div

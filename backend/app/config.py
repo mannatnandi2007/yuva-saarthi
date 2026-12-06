@@ -52,19 +52,20 @@ class Settings(BaseSettings):
     enable_demo_routes: bool = False
 
     # Phase 5: Multi-Channel Notification Settings
-    notify_channels: str = ""  # Comma-separated: sms_fast2sms,telegram,email,twilio_sms,twilio_call
+    notify_channels: str = ""  # Comma-separated: sms_fast2sms,telegram,email
     notify_dry_run: bool = True  # Default true in dev — logs instead of sending
     fast2sms_api_key: Optional[str] = None
     telegram_bot_token: Optional[str] = None
     email_api_key: Optional[str] = None
     email_from: str = "alerts@yuvasaarthi.in"
 
-    # Twilio Sandbox / SMS, Voice & Free WhatsApp Sandbox
-    twilio_account_sid: Optional[str] = None
-    twilio_auth_token: Optional[str] = None
-    twilio_from_number: Optional[str] = None
-    twilio_whatsapp_from: str = "whatsapp:+14155238886"
-    twilio_test_to_number: Optional[str] = None
+    # SMSGate Cloud API (Android SIM Gateway for Trusted Contact Safety Alerts)
+    smsgate_mode: str = "cloud"
+    smsgate_username: Optional[str] = None
+    smsgate_password: Optional[str] = None
+    smsgate_device_id: Optional[str] = None
+    smsgate_enabled: bool = False
+    smsgate_test_phone: Optional[str] = None
 
     # Phase 8: Security, Rate Limiting & Environment Config
     environment: str = "development"  # "development", "staging", "production"

@@ -54,22 +54,28 @@ _SESSION_CACHE: Dict[str, dict] = {}
 # ---------------------------------------------------------------------------
 
 class EmergencyContactSchema(BaseModel):
-    first_name: str = Field(..., description="First name of emergency contact")
-    last_name: str = Field(..., description="Last name of emergency contact")
-    relationship: str = Field(..., description="Relationship: Parent, Guardian, Sibling, Friend, Other")
-    phone: str = Field(..., description="Mobile number for contact")
-    priority_order: int = Field(..., ge=1, le=3, description="Priority list order 1-3")
+    full_name: Optional[str] = Field(None, description="Full name of trusted contact")
+    first_name: Optional[str] = Field(None, description="First name of trusted contact")
+    last_name: Optional[str] = Field("", description="Last name of trusted contact")
+    relationship: str = Field(..., description="Guardian, Parent, Friend, Sibling, Mentor, Psychiatrist, Other")
+    phone: str = Field(..., description="Mobile number with country code (E.164)")
+    notes: Optional[str] = Field(None, max_length=300)
+    is_authorized: bool = Field(False, description="Explicit authorization for automatic SMS alerts")
+    authorized_alert_levels: List[str] = Field(default_factory=list, description="critical, high, elevated")
+    priority_order: int = Field(1, ge=1, le=5, description="Priority list order")
 
 
 class SignUpRequest(BaseModel):
     username: str = Field(..., min_length=3, max_length=30, description="Unique username")
     first_name: str = Field(..., min_length=1, max_length=50, description="User's first name")
     last_name: str = Field(..., min_length=1, max_length=50, description="User's last name")
-    phone: Optional[str] = Field(None, description="Optional user mobile number")
+    phone: Optional[str] = Field(None, description="User mobile number with country code (E.164)")
     age_band: str = Field("16-17", description="Age bands: under-13, 13-15, 16-17, 18-plus, other")
     consent_given: bool = Field(True, description="Safety promise consent")
     policy_ack: bool = Field(True, description="Ack of policy details")
-    emergency_contacts: Optional[List[EmergencyContactSchema]] = Field(default=None, max_length=3)
+    sms_alerts_enabled: bool = Field(False, description="Explicit opt-in for automatic SMS safety alerts")
+    share_first_name_in_alerts: bool = Field(False, description="Consent to include first name in safety SMS")
+    emergency_contacts: Optional[List[EmergencyContactSchema]] = Field(default=None, max_length=5)
 
 
 class LoginRequest(BaseModel):
@@ -99,33 +105,38 @@ def normalize_phone_number(phone: str) -> str:
     return f"+{digits}" if digits else ""
 
 
-def validate_emergency_contacts(user_phone: str, contacts: List[EmergencyContactSchema]):
-    user_key = get_10_digit_key(user_phone)
-    if len(user_key) != 10:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Please provide a valid 10-digit phone number for yourself."
-        )
-    seen_contacts = set()
+def validate_emergency_contacts(user_phone: Optional[str], contacts: List[EmergencyContactSchema]):
+    from app.services.sms_service import normalize_e164_phone, is_valid_e164
 
+    user_norm = ""
+    if user_phone:
+        user_norm = normalize_e164_phone(user_phone)
+        if not is_valid_e164(user_norm):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Please provide a valid mobile number with country code (e.g. +919876543210)."
+            )
+
+    seen_contacts = set()
     for c in contacts:
-        contact_key = get_10_digit_key(c.phone)
-        if len(contact_key) != 10:
+        contact_norm = normalize_e164_phone(c.phone)
+        display_name = c.full_name or c.first_name or "contact"
+        if not is_valid_e164(contact_norm):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Please enter a valid 10-digit phone number for {c.first_name} ({c.relationship})."
+                detail=f"Please enter a valid international phone number for {display_name} ({c.relationship})."
             )
-        if contact_key == user_key:
+        if user_norm and contact_norm == user_norm:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Emergency contact phone cannot be the same as your own phone number."
+                detail="Trusted contact phone cannot be the same as your own phone number."
             )
-        if contact_key in seen_contacts:
+        if contact_norm in seen_contacts:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Duplicate emergency contact numbers are not allowed."
+                detail="Duplicate trusted contact phone numbers are not allowed."
             )
-        seen_contacts.add(contact_key)
+        seen_contacts.add(contact_norm)
 
 
 # ---------------------------------------------------------------------------
@@ -167,13 +178,47 @@ async def signup(payload: SignUpRequest):
         # Supabase offline / local dev
         pass
 
-    # 2. Validate emergency contacts only if provided
-    clean_phone = payload.phone.strip() if payload.phone else None
+    # 2. Validate phone & trusted contacts if provided
+    from app.services.sms_service import normalize_e164_phone, is_valid_e164
+    from app.routers.safety import normalize_relationship, normalize_alert_levels, _IN_MEMORY_CONTACTS, _IN_MEMORY_PREFS
+
+    clean_phone = normalize_e164_phone(payload.phone) if payload.phone and payload.phone.strip() else None
+    if clean_phone is not None and not is_valid_e164(clean_phone):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Please provide a valid mobile number with country code (e.g. +919876543210)."
+        )
+
     contacts_list = payload.emergency_contacts or []
-    if contacts_list and clean_phone:
+    if contacts_list:
         validate_emergency_contacts(clean_phone, contacts_list)
 
     user_id = str(uuid.uuid4())
+    now_iso = datetime.now(timezone.utc).isoformat()
+
+    normalized_contacts = []
+    for idx, c in enumerate(contacts_list, 1):
+        full = (c.full_name or f"{c.first_name or ''} {c.last_name or ''}").strip() or "Trusted Contact"
+        parts = full.split()
+        c_first = (c.first_name or parts[0]).strip()
+        c_last = (c.last_name or (" ".join(parts[1:]) if len(parts) > 1 else "Contact")).strip()
+        rel = normalize_relationship(c.relationship)
+        levels = normalize_alert_levels(c.authorized_alert_levels)
+        authorized = bool(c.is_authorized and levels)
+        normalized_contacts.append({
+            "id": str(uuid.uuid4()),
+            "user_id": user_id,
+            "full_name": full,
+            "first_name": c_first,
+            "last_name": c_last,
+            "phone": normalize_e164_phone(c.phone),
+            "relationship": rel,
+            "notes": (c.notes or "").strip() or None,
+            "is_authorized": authorized,
+            "authorized_alert_levels": levels if authorized else [],
+            "consent_timestamp": now_iso if authorized else None,
+            "priority_order": min(idx, 3),
+        })
 
     # 3. Write to Supabase (BUG-004 fix: includes username, first_name, last_name)
     try:
@@ -183,27 +228,19 @@ async def signup(payload: SignUpRequest):
             "first_name": payload.first_name.strip(),
             "last_name": payload.last_name.strip(),
             "age_band": payload.age_band,
-            "consent_given_at": datetime.now(timezone.utc).isoformat(),
-            "policy_ack_at": datetime.now(timezone.utc).isoformat(),
+            "sms_alerts_enabled": bool(payload.sms_alerts_enabled),
+            "share_first_name_in_alerts": bool(payload.share_first_name_in_alerts),
+            "sms_consent_timestamp": now_iso if payload.sms_alerts_enabled else None,
+            "consent_given_at": now_iso,
+            "policy_ack_at": now_iso,
         }
         if clean_phone:
             user_row["phone"] = clean_phone
 
         supabase.table("users").upsert(user_row).execute()
 
-        if contacts_list:
-            contacts_rows = [
-                {
-                    "user_id": user_id,
-                    "first_name": c.first_name.strip(),
-                    "last_name": c.last_name.strip(),
-                    "phone": c.phone,
-                    "relationship": c.relationship,
-                    "priority_order": c.priority_order
-                }
-                for c in contacts_list
-            ]
-            supabase.table("emergency_contacts").insert(contacts_rows).execute()
+        if normalized_contacts:
+            supabase.table("emergency_contacts").insert(normalized_contacts).execute()
         logger.info("User %s (%s) saved to Supabase.", clean_username, user_id)
     except HTTPException:
         raise
@@ -218,7 +255,15 @@ async def signup(payload: SignUpRequest):
         "last_name": payload.last_name.strip(),
         "phone": clean_phone,
         "age_band": payload.age_band,
-        "emergency_contacts": [c.model_dump() for c in contacts_list]
+        "emergency_contacts": normalized_contacts,
+    }
+    _IN_MEMORY_CONTACTS[user_id] = normalized_contacts
+    _IN_MEMORY_PREFS[user_id] = {
+        "phone": clean_phone,
+        "first_name": payload.first_name.strip(),
+        "sms_alerts_enabled": bool(payload.sms_alerts_enabled),
+        "share_first_name_in_alerts": bool(payload.share_first_name_in_alerts),
+        "sms_consent_timestamp": now_iso if payload.sms_alerts_enabled else None,
     }
 
     # 5. Generate signed JWT (BUG-003 fix)

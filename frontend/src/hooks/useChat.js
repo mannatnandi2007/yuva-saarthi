@@ -221,6 +221,7 @@ export function useChat({ currentSessionId, onSessionCreated, onSessionsRefresh 
           requires_human_support: Boolean(data.requires_human_support),
           support_level: data.support_level || null,
           human_support_recommendation: data.human_support_recommendation || null,
+          safety_alert_status: data.safety_alert_status || null,
           created_at: new Date().toISOString(),
         };
 

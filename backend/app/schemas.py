@@ -161,6 +161,8 @@ class ChatResponse(BaseModel):
     requires_human_support: Optional[bool] = False
     support_level: Optional[str] = None
     human_support_recommendation: Optional[Dict[str, Any]] = None
+    safety_assessment: Optional[Dict[str, Any]] = None
+    safety_alert_status: Optional[Dict[str, Any]] = None
 
 
 # ---------------------------------------------------------------------------
