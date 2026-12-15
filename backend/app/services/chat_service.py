@@ -913,15 +913,13 @@ def _trigger_notifications_background(
                 pass
 
         if not contacts:
-            # Fallback 2: user's registered phone in users table or TWILIO_TEST_TO_NUMBER
+            # Fallback 2: user's registered phone in users table
             try:
                 ures = supabase.table("users").select("phone").eq("id", user_id).limit(1).execute()
                 if ures.data and ures.data[0].get("phone"):
                     contacts = [{"id": f"user-{user_id}", "phone": ures.data[0]["phone"], "relationship": "Self"}]
             except Exception:
                 pass
-            if not contacts and settings.twilio_test_to_number:
-                contacts = [{"id": "sandbox-test", "phone": settings.twilio_test_to_number, "relationship": "Sandbox"}]
 
         if not contacts:
             logger.info("[NOTIFY] No emergency contacts or registered phone found for user %s", user_id)

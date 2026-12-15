@@ -1,16 +1,63 @@
+# Dependencies & Virtual Environments
 node_modules/
+**/node_modules/
+venv/
+env/
+.venv/
+**/.venv/
+
+# Environment Variables (keep templates)
 .env
 .env.*
 **/.env
 **/.env.*
 !.env.example
 !**/.env.example
+
+# Python Cache, Build & Test Artifacts
 __pycache__/
-*.pyc
-venv/
-env/
-.venv/
-dist/
+**/__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+build/
 .pytest_cache/
+**/.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Frontend, Vite & Capacitor / Android Build Artifacts
+dist/
+**/dist/
+.vite/
+**/.vite/
+.eslintcache
+*.tsbuildinfo
+frontend/android/app/build/
+frontend/android/app/release/
+frontend/android/.gradle/
+frontend/android/local.properties
+*.apk
+*.aab
+
+# Caches, Local Databases, Logs & Temp Files
 *.pkl
+docs/rag_documents/.rag_cache.pkl
 *.log
+*.sqlite
+*.sqlite3
+*.db
+*.tmp
+*.bak
+
+# OS & IDE Files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo

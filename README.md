@@ -1,116 +1,189 @@
 # Yuva Saarthi — India-First AI Youth Well-Being Platform
 
-**Yuva Saarthi** ("Youth Companion") is an India-first AI youth mental well-being and crisis intervention web application designed specifically for college students and teenagers (ages 13–24).
+**Yuva Saarthi** ("Youth Companion") is an India-first AI youth mental well-being and crisis-support web application designed for teenagers and college students (ages 13–24).
 
-The platform combines empathetic conversational support, psychiatrist-designed self-assessment and daily grading, proactive clinical safeguards, natural code-switched Hinglish dialogue, a Liquid Glass conversational support system (Yuva Saarthi AI Assistant), and privacy-first Immediate Human Help recommendations with verified Indian helplines.
+It combines empathetic English and Romanized Hinglish conversational support, psychiatrist-designed mood tracking and weekly analytics, WHO/NIMHANS/ICMR RAG grounding, **Immediate Human Help** recommendations with verified Indian helplines, and privacy-preserving bilingual (English + Hindi) trusted-contact SMS alerts via **SMSGate Cloud**.
+
+> Yuva Saarthi is a first-support and early-intervention platform. It is not a diagnostic tool, medical care, or a replacement for emergency services, and it does **not** use automated outbound voice calling.
 
 ---
 
-## ⚡ Quickstart in Under 5 Commands
+## 📋 Prerequisites
 
-Run the entire application locally with full offline resilience and mock fallbacks:
+- **Python:** 3.12+
+- **Node.js & npm:** Node 18+ (for React 18 + Vite frontend)
+- **Supabase Project:** PostgreSQL + `pgvector`
+- **LLM API Keys:** Google Gemini API key (`GEMINI_API_KEY`) and Groq API key (`GROQ_API_KEY`)
+- **Android Device with Active SIM:** For **SMSGate Cloud** safety SMS alerts
+
+---
+
+## 🚀 End-to-End Setup Guide (Step by Step)
+
+### Step 1: Clone the Repository
+```powershell
+git clone https://github.com/mannatnandi2007/yuva-saarthi.git
+cd yuva_saarthi
+```
+
+---
+
+### Step 2: Backend Setup (FastAPI + Virtual Environment)
+Create and activate the Python virtual environment inside `backend\.venv`, then install dependencies:
 
 ```powershell
-# 1. Activate backend environment & install dependencies
-.\backend\.venv\Scripts\Activate.ps1; pip install -r backend\requirements.txt
-
-# 2. Install frontend dependencies
-cd frontend; npm install; cd ..
-
-# 3. Copy environment configuration (pre-configured for local dev)
-cp backend\.env.example backend\.env; cp frontend\.env.example frontend\.env
-
-# 4. Start both servers concurrently
-.\scripts\dev.ps1
-
-# 5. Open in browser & test
-Start-Process "http://localhost:5173"
-```
-> *Click **"⚡ Load Rahul Scenario"** on the top banner to present the complete college student breakup recovery flow immediately.*
-
----
-
-## 🧠 Core Architecture: LangGraph StateGraph Migration
-
-The sequential pipeline has been migrated to a deterministic, typed LangGraph `StateGraph` with a cross-session `MemorySaver` checkpointer:
-
-```mermaid
-flowchart TD
-    START([User Message]) --> CrisisGuard[Node 1: Crisis Guard]
-
-    %% Conditional Edge
-    CrisisGuard -->|High Risk Detected| EscalationNode[Node 10: Escalation Node]
-    CrisisGuard -->|None / Low / Medium Risk| EmotionAnalysis[Node 2: Emotion Analysis]
-
-    %% Normal Analytical Flow
-    EmotionAnalysis --> MoodScoring[Node 3: Mood Scoring 1-10]
-    MoodScoring --> CauseInference[Node 4: Cause Inference Hypotheses]
-    CauseInference --> RAGRetrieval[Node 5: WHO/NIMHANS/ICMR RAG]
-    RAGRetrieval --> AssessmentDialogue[Node 6: PHQ-9/GAD-7 Conversational Check-In]
-    AssessmentDialogue --> ReferralRouter[Node 7: Referral Router Tiers]
-    ReferralRouter --> ResponseComposer[Node 8: Warm Empathetic Composer]
-    ResponseComposer --> MemoryWriter[Node 9: Memory Writer & Checkpointer]
-
-    %% Terminal states
-    EscalationNode --> END([Emergency Helplines & Parent Alert])
-    MemoryWriter --> END2([Synthesized UI Response])
-
-    classDef guard fill:#ff6b6b,stroke:#16131f,stroke-width:2px,color:#fff;
-    classDef clinical fill:#ffe699,stroke:#16131f,stroke-width:2px,color:#16131f;
-    classDef safe fill:#b8f2e6,stroke:#16131f,stroke-width:2px,color:#16131f;
-
-    class CrisisGuard,EscalationNode guard;
-    class MoodScoring,CauseInference,AssessmentDialogue,ReferralRouter clinical;
-    class EmotionAnalysis,RAGRetrieval,ResponseComposer,MemoryWriter safe;
+python -m venv backend\.venv
+.\backend\.venv\Scripts\Activate.ps1
+pip install -r backend\requirements.txt
 ```
 
-### 10 Graph Nodes Specification
-1. **`crisis_guard` (Always First):** Evaluates high-recall tripwires and hyperbole filters. If risk is high, skips the pipeline and jumps to escalation in 1 graph step.
-2. **`emotion_analysis`:** Nuanced Hinglish sentiment classifier with Indian youth hyperbole filter (*"maths dekh ke mar jaunga"*).
-3. **`mood_scoring`:** Generates quantitative 1-10 mood grades.
-4. **`cause_inference`:** Extracts 1-3 likely contributing factors with confidence scores. **Invariant:** Framed strictly as hypotheses, never diagnostic labels.
-5. **`rag_retrieval`:** Instant keyword-grounded retrieval from WHO, NIMHANS, and ICMR youth mental health protocols.
-6. **`assessment_dialogue`:** PHQ-9 and GAD-7 style check-ins phrased naturally in colloquial Hindi/Hinglish, concluding with a confirmation question: *"Does this sound right?"*
-7. **`referral_router`:** Tiered routing:
-   - **Mild (Scores 6-10):** Evidence-based self-help routines (Box breathing, 5-4-3-2-1 grounding).
-   - **Moderate (Scores 4-5):** Campus Counsellor directory and appointment booking.
-   - **Persistent / Severe (Scores 2-3):** Certified Psychiatrists & Tele-MANAS (14416).
-   - **Crisis (Score 1):** Immediate Emergency Escalation.
-8. **`response_composer`:** Formulates warm, anti-cliché, non-robotic responses reflecting the user's specific context.
-9. **`memory_writer`:** Saves to `mood_logs`, updates rolling 150-word summaries, and commits thread checkpoint.
-10. **`escalation_node`:** Dispatches emergency contact alerts with Human-In-The-Loop review. **Rule §3.4a:** Domestic violence/abuse bypasses personal contacts completely to protect student safety.
+Create your backend environment file from the template:
+```powershell
+Copy-Item backend\.env.example backend\.env
+```
+
+Generate a strong `JWT_SECRET` (required for production):
+```powershell
+.\backend\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_hex(32))"
+```
+
+Open `backend\.env` and configure:
+```env
+ENVIRONMENT=development
+JWT_SECRET=<paste-generated-64-char-hex-secret>
+JWT_EXPIRE_HOURS=72
+CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,capacitor://localhost,https://localhost
+RATE_LIMIT_PER_MINUTE=30
+DEV_BYPASS_AUTH=false
+
+# Supabase (use the base project URL WITHOUT /rest/v1/)
+SUPABASE_URL=https://<your-project-id>.supabase.co
+SUPABASE_KEY=<your-supabase-service-role-or-anon-key>
+
+# LLM Providers (Primary: Gemini 3.8 Flash, Fallback: Gemini 3.5 Flash Lite + Groq)
+GEMINI_API_KEY=<your-gemini-api-key>
+GEMINI_MODEL=gemini-3.8-flash
+GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite
+GROQ_API_KEY=<your-groq-api-key>
+GROQ_MODEL=qwen/qwen3.8-27b
+```
 
 ---
 
-## 🩺 Psychiatrist-Driven Features
+### Step 3: Supabase Database Setup (Migrations)
+In your **Supabase Dashboard → SQL Editor**, run the migrations in `supabase/migrations/` in chronological order:
 
-- **Conversational Self-Assessment:** Natural PHQ-9 / GAD-7 screening. Summarises the problem in plain language and asks *"Does this sound right?"* so students actively acknowledge their feelings.
-- **Daily Mood Grading (1-10):** Daily score tracking via chat and one-tap check-in buttons.
-- **Weekly Clinical Summary:** 7-day trend chart, best day, worst day, pattern recognition, and plain-language clinical insights.
-- **Hypothesis-Based Cause Inference:** 1-3 factors (e.g. Relationship rupture, hostel room isolation, exam dread) with confidence scores, always requiring student confirmation.
-- **Acknowledge-and-Move-Forward Protocol:** Grounded playbook for grief and loneliness (such as a breakup) with sensory grounding, fresh water, window sunlight, and reconnecting with friends.
-- **Strict Privacy & DPDP Compliance:** 1-click JSON data export and permanent right-to-erasure account wipe under India's Digital Personal Data Protection Act.
-- **Dry-Run Telephony:** Bland AI voice calls run in `ENABLE_REAL_CALLS=false` mode by default for zero accidental outbound calls during testing.
+1. `20260810000000_initial_schema.sql`
+2. `20260831000001_add_missing_columns.sql`
+3. `20260908000000_change_rag_embedding_dimension.sql`
+4. `20261027000000_add_mood_column.sql`
+5. `20261027100000_add_alert_channels.sql`
+6. `20261108000000_psychiatrist_features.sql`
+7. `20261202000000_alert_compatibility.sql`
+8. `20261204000000_phase3_knowledge_base_hybrid_rag.sql`
+9. `20261204100000_kb_approved_chunk_protection.sql`
+10. `20261204200000_kb_age_band_fail_closed.sql`
+11. `20261204300000_kb_unknown_age_youngest.sql`
+12. `20261205000000_remove_phone_and_guardian_signup.sql`
+13. `20261205010000_share_summaries.sql`
+14. `20261205020000_add_sessions_heading_and_rag_rpc.sql`
+15. `20261206000000_trusted_contacts_smsgate.sql` *(adds `sms_alerts_enabled`, `share_first_name_in_alerts`, `is_authorized`, `authorized_alert_levels`, and `safety_alert_logs`)*
 
 ---
 
-## 📱 Mobile-First Frontend & Android Lead
+### Step 4: SMSGate Cloud Setup (Android SIM SMS Gateway)
+SMSGate uses your Android phone's SIM card to send privacy-preserving bilingual (English + Hindi) safety SMS alerts through the SMSGate Cloud API (`https://api.sms-gate.app/3rdparty/v1/messages`).
 
-- **Tech Stack:** React 18, Vite, Three.js (`@react-three/fiber`), Tailwind-ready flat pastel design tokens, zero gradients, 2px solid strokes.
-- **Pages Delivered:**
-  - `Landing`: Feature overview, safety guarantees, and onboarding CTA.
-  - `Signup & Consent`: Phone/email verification, DPDP consent disclosures.
-  - `Onboarding`: 3-step introduction to the Yuva Saarthi AI Assistant, privacy guarantee, and baseline check-in.
-  - `Chat`: Full multi-turn conversation with the Conversational Support System, confirmation pills, Immediate Human Help recommendation cards, and forward-looking action steps.
-  - `Dashboard`: 1-10 mood gauge, 7-day interactive trend visualizer, check-in streak, and coping toolkits (5-4-3-2-1 grounding modal, box breathing visual pacer).
-  - `Daily Check-In`: Dedicated 1-10 slider and tag check-in page.
-  - `Weekly Report`: Detailed 7-day clinical synthesis and trend report.
-  - `Resources`: Directory of verified Indian helplines (Tele-MANAS `14416`, KIRAN `1800-599-0019`, Childline `1098`, Emergency `112`), campus counselling guide, and self-help playbooks.
-  - `Settings`: DPDP consent management, 1-click JSON export, and permanent data deletion.
-- **Android Lead:** Android native packaging & Capacitor integration is maintained by **Manthan**.
+1. Install the **SMSGate** app on your Android phone (from the official SMSGate releases / docs at `https://docs.sms-gate.app/`).
+2. Open the app, grant SMS permissions, and turn **ON** **Cloud Server** mode.
+3. Copy the **Username**, **Password**, and **Device ID** shown under **Cloud Server** in the app.
+4. Add them to `backend\.env`:
+   ```env
+   SMSGATE_MODE=cloud
+   SMSGATE_USERNAME=<your-cloud-username>
+   SMSGATE_PASSWORD=<your-cloud-password>
+   SMSGATE_DEVICE_ID=<your-device-id>
+   SMSGATE_ENABLED=true
+   SMSGATE_TEST_PHONE=+91XXXXXXXXXX
+   ```
+5. Verify your SMSGate Cloud credentials from PowerShell (read-only check; does not send an SMS):
+   ```powershell
+   .\backend\.venv\Scripts\python.exe -c "from dotenv import load_dotenv; import os, httpx; load_dotenv('backend/.env'); r = httpx.get('https://api.sms-gate.app/3rdparty/v1/devices', auth=(os.getenv('SMSGATE_USERNAME'), os.getenv('SMSGATE_PASSWORD')), timeout=8.0); print('STATUS:', r.status_code)"
+   ```
+   Expected output: `STATUS: 200`.
 
-```bash
-# Android packaging
+---
+
+### Step 5: Index RAG Knowledge Documents
+Index the clinical PDFs in `docs/rag_documents/` for local `all-MiniLM-L6-v2` semantic retrieval:
+```powershell
+.\scripts\ingest_rag.ps1
+```
+
+---
+
+### Step 6: Frontend Setup (React 18 + Vite)
+```powershell
+cd frontend
+npm install
+cd ..
+```
+
+*(Optional)* If you need a custom backend URL, copy `frontend\.env.example` to `frontend\.env` and set `VITE_API_BASE_URL`. By default, `frontend/src/api/client.js` automatically uses `http://<window.location.hostname>:8000`, so both `localhost` on your PC and your PC's LAN IP on your phone work without manual changes.
+
+---
+
+### Step 7: Run the Application End-to-End
+Open **two PowerShell terminals** at the repository root (`c:\Users\nandi\Desktop\Projects\yuva_saarthi`):
+
+**Terminal 1 — Start Backend (`http://localhost:8000`, Swagger UI at `http://localhost:8000/docs`):**
+```powershell
+.\backend\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port 8000 --reload
+```
+
+**Terminal 2 — Start Frontend (`http://localhost:5173`):**
+```powershell
+cd frontend
+npm run dev -- --host
+```
+
+**Accessing from a phone on the same Wi-Fi:**
+1. Find your PC's local IPv4 address:
+   ```powershell
+   ipconfig
+   ```
+2. Open `http://<YOUR-PC-IP>:5173` in your phone's browser.
+3. If Windows Firewall prompts when binding to `0.0.0.0`, allow Python on your Private network.
+
+---
+
+### Step 8: End-to-End Verification Flow
+1. Open `http://localhost:5173` and click **Sign Up**.
+2. Enter your username, name, your mobile number (e.g. `+919876543210`), and at least one **Trusted Contact** (SMS alerts and first-name sharing are auto-enabled on sign-up and can be modified/revoked anytime in **Settings**).
+3. Test normal chat (e.g. `"I have exam stress today"`): receives a Gemini `gemini-3.8-flash` response (no SMS triggered).
+4. Test figurative speech (e.g. `"This math exam is killing me"`): no false critical SMS triggered.
+5. Test safety SMS alert (e.g. `"I am going to kill myself tonight, I have pills."`):
+   - Surfaces verified Indian helplines (`Tele-MANAS 14416`, `KIRAN 1800-599-0019`, `Childline 1098`, `112`) and **Immediate Human Help** card.
+   - Dispatches a privacy-preserving **English + Hindi** SMS via SMSGate Cloud to your authorized trusted contact(s) without sharing chat transcripts.
+   - Records delivery status in `safety_alert_logs` (visible in **Settings → Recent Safety Alert History**).
+
+---
+
+### Step 9: Run Automated Tests & Production Build
+
+**Backend test suite (Safety, SMSGate, Immediate Human Help, Escalation Safeguards):**
+```powershell
+.\backend\.venv\Scripts\python.exe -m pytest backend\tests\test_safety_smsgate.py backend\tests\test_immediate_human_help.py backend\tests\test_escalation_loop.py -v
+```
+
+**Frontend production build:**
+```powershell
+cd frontend
+npm run build
+```
+
+**Android (Capacitor) build:**
+```powershell
 cd frontend
 npm run build:android
 npm run open:android
@@ -118,33 +191,18 @@ npm run open:android
 
 ---
 
-## 🧪 Verification & Acceptance Tests
+## 🧠 Architecture & Key Features
 
-Run the dedicated test suite:
-```powershell
-backend\.venv\Scripts\python.exe -m pytest backend/tests/test_langgraph_pipeline.py -v
-```
-
-**Results:** 12/12 passing (100% green pass rate) in < 5 seconds:
-- `test_crisis_guard_detects_self_harm` (PASSED)
-- `test_crisis_guard_detects_abuse` (PASSED)
-- `test_crisis_guard_filters_hyperbole` (PASSED)
-- `test_conditional_edge_one_step_escalation` (PASSED)
-- `test_escalation_node_abuse_bypass` (PASSED)
-- `test_escalation_node_self_harm_interrupt` (PASSED)
-- `test_mood_scoring_bands` (PASSED)
-- `test_cause_inference_hypotheses_invariant` (PASSED)
-- `test_referral_router_tiers` (PASSED)
-- `test_rahul_breakup_conversation_acceptance` (PASSED)
-- `test_crisis_message_one_step_escalation_acceptance` (PASSED)
-- `test_mood_service_and_weekly_summary` (PASSED)
+- **LangGraph 10-Node Pipeline (`backend/app/graph/`):** `crisis_guard` (1-step bypass to `escalation_node` on high risk) → `emotion_analysis` → `mood_scoring` → `cause_inference` → `rag_retrieval` → `assessment_dialogue` → `referral_router` → `response_composer` → `memory_writer`.
+- **Safety Monitoring & Bilingual SMSGate Alerts:** Multi-level classification (`critical`, `high`, `elevated`, `support_required`, `normal`), multi-turn pattern analysis, per-user cooldowns, idempotency, critical escalation override, and **Rule §3.4a** abuse safeguard (never alerts `Parent`/`Guardian` contacts on abuse disclosures).
+- **Immediate Human Help Detection:** Case-insensitive, whitespace-tolerant detection of `Immediate Human Help` in RAG titles/categories exposing `requires_human_support`, `support_level`, and `human_support_recommendation` to render a dedicated support card in `MessageBubble.jsx`.
+- **Resilient LLM Cascade:** `gemini-3.8-flash` → `gemini-3.5-flash-lite` → Groq `qwen/qwen3.8-27b` → deterministic Hinglish safety fallback with circuit breakers.
+- **DPDP Privacy Controls:** 1-click JSON data export (`GET /settings/export-data`) and permanent account deletion (`POST /settings/delete-data`).
 
 ---
 
-## 📚 Technical Documentation & Deliverables
+## 📚 Technical Documentation
 
 - **System Architecture & Mermaid Flow:** [`ARCHITECTURE.md`](ARCHITECTURE.md)
-- **Clinical Persona, Tone Rules & 10 Few-Shot Dialogues:** [`PERSONA.md`](PERSONA.md)
-- **Engineering Assumptions & Decisions:** [`ASSUMPTIONS.md`](ASSUMPTIONS.md)
-- **Evaluator Walkthrough Script (Scenarios A through E):** [`demo_script.md`](demo_script.md)
-- **Database Migrations:** [`supabase/migrations/20261108000000_psychiatrist_features.sql`](supabase/migrations/20261108000000_psychiatrist_features.sql)
+- **Software Requirements Specification:** [`SRS.md`](SRS.md)
+- **Database Migrations:** [`supabase/migrations/`](supabase/migrations/20261206000000_trusted_contacts_smsgate.sql)
